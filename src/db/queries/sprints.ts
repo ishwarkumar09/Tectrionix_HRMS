@@ -1,0 +1,132 @@
+import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
+import { db } from "@/db";
+import {
+  issues,
+  sprintIssueHistory,
+  sprints,
+  user,
+  workflowStatuses,
+} from "@/db/schema";
+import type { SprintStatus } from "@/lib/project-constants";
+
+export type SprintIssueRow = {
+  id: string;
+  issueKey: string;
+  title: string;
+  type: string;
+  priority: string;
+  statusId: string;
+  statusName: string;
+  statusCategory: string;
+  sprintId: string | null;
+  assigneeName: string | null;
+  storyPoints: number | null;
+  isBlocked: boolean;
+  rankOrder: string;
+};
+
+const sprintIssueSelect = {
+  id: issues.id,
+  issueKey: issues.issueKey,
+  title: issues.title,
+  type: issues.type,
+  priority: issues.priority,
+  statusId: issues.statusId,
+  statusName: workflowStatuses.name,
+  statusCategory: workflowStatuses.category,
+  sprintId: issues.sprintId,
+  assigneeName: user.name,
+  storyPoints: issues.storyPoints,
+  isBlocked: issues.isBlocked,
+  rankOrder: issues.rankOrder,
+};
+
+export async function listProjectSprints(projectId: string) {
+  const rows = await db
+    .select()
+    .from(sprints)
+    .where(eq(sprints.projectId, projectId))
+    .orderBy(asc(sprints.startDate), asc(sprints.createdAt));
+  return rows.map((row) => ({ ...row, status: row.status as SprintStatus }));
+}
+
+export async function getSprintById(id: string) {
+  const [row] = await db.select().from(sprints).where(eq(sprints.id, id)).limit(1);
+  return row ? { ...row, status: row.status as SprintStatus } : null;
+}
+
+export async function getActiveSprint(projectId: string) {
+  const [row] = await db
+    .select()
+    .from(sprints)
+    .where(and(eq(sprints.projectId, projectId), eq(sprints.status, "ACTIVE")))
+    .limit(1);
+  return row ? { ...row, status: row.status as SprintStatus } : null;
+}
+
+export async function getNextPlannedSprint(projectId: string, excludeSprintId?: string) {
+  const rows = await db
+    .select()
+    .from(sprints)
+    .where(and(eq(sprints.projectId, projectId), eq(sprints.status, "PLANNED")))
+    .orderBy(asc(sprints.startDate), asc(sprints.createdAt));
+  const next = rows.find((row) => row.id !== excludeSprintId) ?? null;
+  return next ? { ...next, status: next.status as SprintStatus } : null;
+}
+
+export async function listProjectPlanningIssues(projectId: string) {
+  return db
+    .select(sprintIssueSelect)
+    .from(issues)
+    .innerJoin(workflowStatuses, eq(issues.statusId, workflowStatuses.id))
+    .leftJoin(user, eq(issues.assigneeId, user.id))
+    .where(eq(issues.projectId, projectId))
+    .orderBy(asc(issues.rankOrder), asc(issues.issueKey));
+}
+
+export async function listBacklogIssues(projectId: string) {
+  return db
+    .select(sprintIssueSelect)
+    .from(issues)
+    .innerJoin(workflowStatuses, eq(issues.statusId, workflowStatuses.id))
+    .leftJoin(user, eq(issues.assigneeId, user.id))
+    .where(and(eq(issues.projectId, projectId), isNull(issues.sprintId)))
+    .orderBy(asc(issues.rankOrder), asc(issues.issueKey));
+}
+
+export async function listSprintIssues(sprintId: string) {
+  return db
+    .select(sprintIssueSelect)
+    .from(issues)
+    .innerJoin(workflowStatuses, eq(issues.statusId, workflowStatuses.id))
+    .leftJoin(user, eq(issues.assigneeId, user.id))
+    .where(eq(issues.sprintId, sprintId))
+    .orderBy(asc(issues.rankOrder), asc(issues.issueKey));
+}
+
+export async function listSprintHistory(sprintId: string) {
+  return db
+    .select()
+    .from(sprintIssueHistory)
+    .where(eq(sprintIssueHistory.sprintId, sprintId))
+    .orderBy(asc(sprintIssueHistory.issueKey));
+}
+
+export async function sumSprintStoryPoints(sprintId: string) {
+  const [row] = await db
+    .select({
+      points: sql<number>`coalesce(sum(${issues.storyPoints}), 0)::int`,
+    })
+    .from(issues)
+    .where(eq(issues.sprintId, sprintId));
+  return row?.points ?? 0;
+}
+
+export async function listCompletedSprints(projectId: string) {
+  const rows = await db
+    .select()
+    .from(sprints)
+    .where(and(eq(sprints.projectId, projectId), eq(sprints.status, "COMPLETED")))
+    .orderBy(desc(sprints.completedAt), desc(sprints.updatedAt));
+  return rows.map((row) => ({ ...row, status: row.status as SprintStatus }));
+}
