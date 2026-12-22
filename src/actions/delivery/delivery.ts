@@ -63,6 +63,11 @@ import {
 } from "@/lib/validators/projects";
 import { withProjectIssueLock } from "@/services/issues/hierarchy";
 
+function field(formData: FormData, key: string) {
+  const value = formData.get(key);
+  return typeof value === "string" ? value : "";
+}
+
 function revalidateDelivery(projectId: string) {
   revalidatePath(`/projects/${projectId}`);
   revalidatePath(`/projects/${projectId}/releases`);
@@ -112,16 +117,16 @@ async function assertIssueInProject(issueId: string | undefined, projectId: stri
 export async function createReleaseAction(formData: FormData): Promise<ActionResult<{ id: string }>> {
   try {
     const parsed = releaseWriteSchema.safeParse({
-      projectId: formData.get("projectId"),
-      name: formData.get("name"),
-      version: formData.get("version"),
-      description: formData.get("description"),
-      ownerId: formData.get("ownerId"),
-      startDate: formData.get("startDate"),
-      releaseDate: formData.get("releaseDate"),
-      status: formData.get("status") || "UNRELEASED",
-      notes: formData.get("notes"),
-      deploymentStatus: formData.get("deploymentStatus") || "NOT_STARTED",
+      projectId: field(formData, "projectId"),
+      name: field(formData, "name"),
+      version: field(formData, "version"),
+      description: field(formData, "description"),
+      ownerId: field(formData, "ownerId"),
+      startDate: field(formData, "startDate"),
+      releaseDate: field(formData, "releaseDate"),
+      status: field(formData, "status") || "UNRELEASED",
+      notes: field(formData, "notes"),
+      deploymentStatus: field(formData, "deploymentStatus") || "NOT_STARTED",
     });
     if (!parsed.success) {
       return fail(parsed.error.issues[0]?.message ?? "Invalid release.");
@@ -163,22 +168,22 @@ export async function createReleaseAction(formData: FormData): Promise<ActionRes
 
 export async function updateReleaseAction(formData: FormData): Promise<ActionResult<{ id: string }>> {
   try {
-    const releaseId = String(formData.get("releaseId") ?? "");
+    const releaseId = field(formData, "releaseId");
     const release = await getReleaseById(releaseId);
     if (!release) {
       return fail("Release not found.");
     }
     const parsed = releaseWriteSchema.safeParse({
       projectId: release.projectId,
-      name: formData.get("name"),
-      version: formData.get("version"),
-      description: formData.get("description"),
-      ownerId: formData.get("ownerId"),
-      startDate: formData.get("startDate"),
-      releaseDate: formData.get("releaseDate"),
-      status: formData.get("status") || release.status,
-      notes: formData.get("notes"),
-      deploymentStatus: formData.get("deploymentStatus") || release.deploymentStatus,
+      name: field(formData, "name"),
+      version: field(formData, "version"),
+      description: field(formData, "description"),
+      ownerId: field(formData, "ownerId"),
+      startDate: field(formData, "startDate"),
+      releaseDate: field(formData, "releaseDate"),
+      status: field(formData, "status") || release.status,
+      notes: field(formData, "notes"),
+      deploymentStatus: field(formData, "deploymentStatus") || release.deploymentStatus,
     });
     if (!parsed.success) {
       return fail(parsed.error.issues[0]?.message ?? "Invalid release.");
@@ -217,8 +222,8 @@ export async function updateReleaseAction(formData: FormData): Promise<ActionRes
 export async function attachReleaseIssueAction(formData: FormData): Promise<ActionResult<undefined>> {
   try {
     const parsed = releaseIssueSchema.safeParse({
-      releaseId: formData.get("releaseId"),
-      issueId: formData.get("issueId"),
+      releaseId: field(formData, "releaseId"),
+      issueId: field(formData, "issueId"),
     });
     if (!parsed.success) {
       return fail("Invalid release issue.");
@@ -241,8 +246,8 @@ export async function attachReleaseIssueAction(formData: FormData): Promise<Acti
 export async function addReleaseChecklistAction(formData: FormData): Promise<ActionResult<undefined>> {
   try {
     const parsed = releaseChecklistSchema.safeParse({
-      releaseId: formData.get("releaseId"),
-      label: formData.get("label"),
+      releaseId: field(formData, "releaseId"),
+      label: field(formData, "label"),
     });
     if (!parsed.success) {
       return fail("Invalid checklist item.");
@@ -313,16 +318,16 @@ export async function generateReleaseNotesAction(releaseId: string): Promise<Act
 export async function createMilestoneAction(formData: FormData): Promise<ActionResult<{ id: string }>> {
   try {
     const parsed = milestoneWriteSchema.safeParse({
-      projectId: formData.get("projectId"),
-      name: formData.get("name"),
-      description: formData.get("description"),
-      ownerId: formData.get("ownerId"),
-      dueDate: formData.get("dueDate"),
-      completionCriteria: formData.get("completionCriteria"),
-      status: formData.get("status") || "PLANNED",
-      risk: formData.get("risk") || "MEDIUM",
-      sprintId: formData.get("sprintId"),
-      releaseId: formData.get("releaseId"),
+      projectId: field(formData, "projectId"),
+      name: field(formData, "name"),
+      description: field(formData, "description"),
+      ownerId: field(formData, "ownerId"),
+      dueDate: field(formData, "dueDate"),
+      completionCriteria: field(formData, "completionCriteria"),
+      status: field(formData, "status") || "PLANNED",
+      risk: field(formData, "risk") || "MEDIUM",
+      sprintId: field(formData, "sprintId"),
+      releaseId: field(formData, "releaseId"),
     });
     if (!parsed.success) {
       return fail(parsed.error.issues[0]?.message ?? "Invalid milestone.");
@@ -359,8 +364,8 @@ export async function createMilestoneAction(formData: FormData): Promise<ActionR
 export async function attachMilestoneIssueAction(formData: FormData): Promise<ActionResult<undefined>> {
   try {
     const parsed = milestoneIssueSchema.safeParse({
-      milestoneId: formData.get("milestoneId"),
-      issueId: formData.get("issueId"),
+      milestoneId: field(formData, "milestoneId"),
+      issueId: field(formData, "issueId"),
     });
     if (!parsed.success) {
       return fail("Invalid milestone issue.");
@@ -382,17 +387,17 @@ export async function attachMilestoneIssueAction(formData: FormData): Promise<Ac
 export async function createRiskAction(formData: FormData): Promise<ActionResult<{ id: string }>> {
   try {
     const parsed = riskWriteSchema.safeParse({
-      projectId: formData.get("projectId"),
-      title: formData.get("title"),
-      description: formData.get("description"),
-      category: formData.get("category") || "DELIVERY",
-      probability: formData.get("probability") || 3,
-      impact: formData.get("impact") || 3,
-      ownerId: formData.get("ownerId"),
-      mitigationPlan: formData.get("mitigationPlan"),
-      dueDate: formData.get("dueDate"),
-      status: formData.get("status") || "OPEN",
-      linkedIssueId: formData.get("linkedIssueId"),
+      projectId: field(formData, "projectId"),
+      title: field(formData, "title"),
+      description: field(formData, "description"),
+      category: field(formData, "category") || "DELIVERY",
+      probability: field(formData, "probability") || 3,
+      impact: field(formData, "impact") || 3,
+      ownerId: field(formData, "ownerId"),
+      mitigationPlan: field(formData, "mitigationPlan"),
+      dueDate: field(formData, "dueDate"),
+      status: field(formData, "status") || "OPEN",
+      linkedIssueId: field(formData, "linkedIssueId"),
     });
     if (!parsed.success) {
       return fail(parsed.error.issues[0]?.message ?? "Invalid risk.");
@@ -424,8 +429,8 @@ export async function createRiskAction(formData: FormData): Promise<ActionResult
 
 export async function updateRiskStatusAction(formData: FormData): Promise<ActionResult<undefined>> {
   try {
-    const riskId = String(formData.get("riskId") ?? "");
-    const status = String(formData.get("status") ?? "");
+    const riskId = field(formData, "riskId");
+    const status = field(formData, "status");
     const [risk] = await db.select().from(projectRisks).where(eq(projectRisks.id, riskId)).limit(1);
     if (!risk) {
       return fail("Risk not found.");
@@ -449,14 +454,14 @@ export async function updateRiskStatusAction(formData: FormData): Promise<Action
 export async function createDecisionAction(formData: FormData): Promise<ActionResult<{ id: string }>> {
   try {
     const parsed = decisionWriteSchema.safeParse({
-      projectId: formData.get("projectId"),
-      title: formData.get("title"),
-      context: formData.get("context"),
-      optionsConsidered: formData.get("optionsConsidered"),
-      selectedDecision: formData.get("selectedDecision"),
-      ownerId: formData.get("ownerId"),
-      decisionDate: formData.get("decisionDate"),
-      relatedIssueId: formData.get("relatedIssueId"),
+      projectId: field(formData, "projectId"),
+      title: field(formData, "title"),
+      context: field(formData, "context"),
+      optionsConsidered: field(formData, "optionsConsidered"),
+      selectedDecision: field(formData, "selectedDecision"),
+      ownerId: field(formData, "ownerId"),
+      decisionDate: field(formData, "decisionDate"),
+      relatedIssueId: field(formData, "relatedIssueId"),
     });
     if (!parsed.success) {
       return fail(parsed.error.issues[0]?.message ?? "Invalid decision.");
@@ -486,9 +491,9 @@ export async function createDecisionAction(formData: FormData): Promise<ActionRe
 export async function createTestSuiteAction(formData: FormData): Promise<ActionResult<{ id: string }>> {
   try {
     const parsed = testSuiteWriteSchema.safeParse({
-      projectId: formData.get("projectId"),
-      name: formData.get("name"),
-      description: formData.get("description"),
+      projectId: field(formData, "projectId"),
+      name: field(formData, "name"),
+      description: field(formData, "description"),
     });
     if (!parsed.success) {
       return fail(parsed.error.issues[0]?.message ?? "Invalid test suite.");
@@ -505,17 +510,17 @@ export async function createTestSuiteAction(formData: FormData): Promise<ActionR
 export async function createTestCaseAction(formData: FormData): Promise<ActionResult<{ id: string }>> {
   try {
     const parsed = testCaseWriteSchema.safeParse({
-      projectId: formData.get("projectId"),
-      suiteId: formData.get("suiteId"),
-      title: formData.get("title"),
-      description: formData.get("description"),
-      preconditions: formData.get("preconditions"),
-      steps: formData.get("steps"),
-      expectedResults: formData.get("expectedResults"),
-      priority: formData.get("priority") || "MEDIUM",
-      ownerId: formData.get("ownerId"),
-      linkedIssueId: formData.get("linkedIssueId"),
-      environment: formData.get("environment"),
+      projectId: field(formData, "projectId"),
+      suiteId: field(formData, "suiteId"),
+      title: field(formData, "title"),
+      description: field(formData, "description"),
+      preconditions: field(formData, "preconditions"),
+      steps: field(formData, "steps"),
+      expectedResults: field(formData, "expectedResults"),
+      priority: field(formData, "priority") || "MEDIUM",
+      ownerId: field(formData, "ownerId"),
+      linkedIssueId: field(formData, "linkedIssueId"),
+      environment: field(formData, "environment"),
     });
     if (!parsed.success) {
       return fail(parsed.error.issues[0]?.message ?? "Invalid test case.");
@@ -554,9 +559,9 @@ export async function createTestCaseAction(formData: FormData): Promise<ActionRe
 export async function createTestRunAction(formData: FormData): Promise<ActionResult<{ id: string }>> {
   try {
     const parsed = testRunWriteSchema.safeParse({
-      projectId: formData.get("projectId"),
-      releaseId: formData.get("releaseId"),
-      name: formData.get("name"),
+      projectId: field(formData, "projectId"),
+      releaseId: field(formData, "releaseId"),
+      name: field(formData, "name"),
     });
     if (!parsed.success) {
       return fail(parsed.error.issues[0]?.message ?? "Invalid test run.");
@@ -600,9 +605,9 @@ export async function createTestRunAction(formData: FormData): Promise<ActionRes
 export async function updateTestExecutionAction(formData: FormData): Promise<ActionResult<undefined>> {
   try {
     const parsed = testExecutionWriteSchema.safeParse({
-      executionId: formData.get("executionId"),
-      status: formData.get("status"),
-      actualResults: formData.get("actualResults"),
+      executionId: field(formData, "executionId"),
+      status: field(formData, "status"),
+      actualResults: field(formData, "actualResults"),
     });
     if (!parsed.success) {
       return fail(parsed.error.issues[0]?.message ?? "Invalid test execution.");
@@ -718,14 +723,14 @@ export async function createBugFromFailedTestAction(
 export async function createInitiativeAction(formData: FormData): Promise<ActionResult<{ id: string }>> {
   try {
     const parsed = initiativeWriteSchema.safeParse({
-      name: formData.get("name"),
-      description: formData.get("description"),
-      ownerId: formData.get("ownerId"),
-      businessValue: formData.get("businessValue"),
-      startDate: formData.get("startDate"),
-      targetDate: formData.get("targetDate"),
-      status: formData.get("status") || "PLANNED",
-      projectId: formData.get("projectId"),
+      name: field(formData, "name"),
+      description: field(formData, "description"),
+      ownerId: field(formData, "ownerId"),
+      businessValue: field(formData, "businessValue"),
+      startDate: field(formData, "startDate"),
+      targetDate: field(formData, "targetDate"),
+      status: field(formData, "status") || "PLANNED",
+      projectId: field(formData, "projectId"),
     });
     if (!parsed.success) {
       return fail(parsed.error.issues[0]?.message ?? "Invalid initiative.");
@@ -760,8 +765,8 @@ export async function createInitiativeAction(formData: FormData): Promise<Action
 export async function linkInitiativeEpicAction(formData: FormData): Promise<ActionResult<undefined>> {
   try {
     const parsed = initiativeEpicSchema.safeParse({
-      initiativeId: formData.get("initiativeId"),
-      issueId: formData.get("issueId"),
+      initiativeId: field(formData, "initiativeId"),
+      issueId: field(formData, "issueId"),
     });
     if (!parsed.success) {
       return fail("Invalid initiative epic.");
