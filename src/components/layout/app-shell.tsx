@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
 import { Menu, PanelLeftClose, PanelLeftOpen, Search, X } from "lucide-react";
 import { CommandPalette } from "@/components/layout/command-palette";
+import { KeyboardShortcuts } from "@/components/layout/keyboard-shortcuts";
 import { NotificationMenu } from "@/components/layout/notification-menu";
 import { SidebarNav } from "@/components/layout/sidebar-nav";
 import { UserMenu } from "@/components/layout/user-menu";
@@ -14,15 +15,6 @@ import type { AttendanceUiState } from "@/lib/attendance-state";
 import type { NavItem } from "@/lib/navigation";
 
 const SIDEBAR_KEY = "tectrionix-sidebar-collapsed";
-
-function subscribeSidebar(listener: () => void) {
-  window.addEventListener("storage", listener);
-  window.addEventListener("tectrionix-sidebar", listener);
-  return () => {
-    window.removeEventListener("storage", listener);
-    window.removeEventListener("tectrionix-sidebar", listener);
-  };
-}
 
 type AppShellProps = {
   organizationName: string;
@@ -59,14 +51,30 @@ export function AppShell({
 }: AppShellProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const collapsed = useSyncExternalStore(
-    subscribeSidebar,
-    () => window.localStorage.getItem(SIDEBAR_KEY) === "true",
-    () => false,
-  );
+  const [collapsed, setCollapsed] = useState(false);
+
+  useEffect(() => {
+    function syncCollapsed() {
+      const next = window.localStorage.getItem(SIDEBAR_KEY) === "true";
+      setCollapsed(next);
+      if (next) {
+        document.documentElement.dataset.sidebarCollapsed = "true";
+      } else {
+        delete document.documentElement.dataset.sidebarCollapsed;
+      }
+    }
+    syncCollapsed();
+    window.addEventListener("storage", syncCollapsed);
+    window.addEventListener("tectrionix-sidebar", syncCollapsed);
+    return () => {
+      window.removeEventListener("storage", syncCollapsed);
+      window.removeEventListener("tectrionix-sidebar", syncCollapsed);
+    };
+  }, []);
 
   function toggleCollapsed() {
-    window.localStorage.setItem(SIDEBAR_KEY, String(!collapsed));
+    const next = !collapsed;
+    window.localStorage.setItem(SIDEBAR_KEY, String(next));
     window.dispatchEvent(new Event("tectrionix-sidebar"));
   }
 
@@ -80,7 +88,7 @@ export function AppShell({
       </a>
       <aside
         suppressHydrationWarning
-        className={`hidden h-full shrink-0 border-r border-border bg-header transition-[width] duration-200 lg:flex lg:flex-col ${
+        className={`app-sidebar hidden h-full shrink-0 border-r border-border bg-header transition-[width] duration-200 lg:flex lg:flex-col ${
           collapsed ? "w-[4.5rem]" : "w-64"
         }`}
       >
@@ -91,8 +99,12 @@ export function AppShell({
             </p>
           ) : (
             <div className="min-w-0" suppressHydrationWarning>
-              <p className="truncate text-xs font-medium text-muted">{organizationName}</p>
-              <p className="truncate text-sm font-semibold text-foreground">Work platform</p>
+              <p className="truncate text-xs font-medium text-muted" suppressHydrationWarning>
+                {organizationName}
+              </p>
+              <p className="truncate text-sm font-semibold text-foreground" suppressHydrationWarning>
+                Work platform
+              </p>
             </div>
           )}
         </div>
@@ -141,6 +153,7 @@ export function AppShell({
               <IconButton
                 label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
                 onClick={toggleCollapsed}
+                suppressHydrationWarning
               >
                 {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
               </IconButton>
@@ -175,6 +188,7 @@ export function AppShell({
       </div>
 
       <CommandPalette items={items} open={paletteOpen} onOpenChange={setPaletteOpen} />
+      <KeyboardShortcuts onOpenSearch={() => setPaletteOpen(true)} />
     </div>
   );
 }

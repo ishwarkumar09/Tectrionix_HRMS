@@ -80,9 +80,9 @@ Legend: `[ ]` not started · `[~]` partial existing · `[x]` complete for the cu
 
 ## Phase 7 — Automation and analytics
 
-- [ ] Project workflow builder and automation
-- [ ] Dashboards and agile reports
-- [ ] Saved filters and report builder
+- [x] Project workflow builder and automation
+- [x] Dashboards and agile reports
+- [x] Saved filters and report builder
 
 ## Phase 8 — Enterprise readiness
 

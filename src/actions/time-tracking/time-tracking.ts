@@ -178,6 +178,15 @@ export async function stopTimerAction(input?: {
         durationMinutes: stopped.durationMinutes,
       },
     });
+    const { dispatchProjectWorkflow } = await import("@/services/automation/engine");
+    await dispatchProjectWorkflow({
+      trigger: "work.logged",
+      projectId: stopped.projectId,
+      entityType: "issue",
+      entityId: stopped.issueId,
+      actorUserId: user.id,
+      payload: { durationMinutes: String(stopped.durationMinutes) },
+    });
     revalidateTimeTracking(stopped.projectId, employee.id);
     return ok({ id: stopped.id, durationMinutes: stopped.durationMinutes });
   } catch (error) {
@@ -304,6 +313,15 @@ export async function createManualTimeEntryAction(
       entityType: "time_entry",
       entityId: created.id,
       afterData: parsed.data,
+    });
+    const { dispatchProjectWorkflow } = await import("@/services/automation/engine");
+    await dispatchProjectWorkflow({
+      trigger: "work.logged",
+      projectId: project.id,
+      entityType: "issue",
+      entityId: issue.id,
+      actorUserId: user.id,
+      payload: { durationMinutes: String(parsed.data.durationMinutes) },
     });
     revalidateTimeTracking(project.id, employee.id);
     return ok(created);

@@ -2,19 +2,12 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { isTypingTarget } from "@/lib/keyboard-shortcuts";
 
 export function ProjectShortcuts({ projectId }: { projectId: string }) {
   const router = useRouter();
 
   useEffect(() => {
-    function isTypingTarget(target: EventTarget | null) {
-      if (!(target instanceof HTMLElement)) {
-        return false;
-      }
-      const tag = target.tagName;
-      return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
-    }
-
     function onKeyDown(event: KeyboardEvent) {
       if (event.metaKey || event.ctrlKey || event.altKey || isTypingTarget(event.target)) {
         return;
@@ -43,7 +36,7 @@ export function ProjectShortcuts({ projectId }: { projectId: string }) {
 
   return (
     <p className="text-xs text-muted-foreground">
-      Shortcuts: C create issue, B board, I issues, L backlog, S standup.
+      Shortcuts: C create issue, B board, I issues, L backlog, S standup, Q search, ? help.
     </p>
   );
 }

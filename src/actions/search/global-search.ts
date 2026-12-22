@@ -7,12 +7,16 @@ import {
   designations,
   employees,
   expenseClaims,
+  issueComments,
   issues,
   meetings,
   payrollPeriods,
+  projectAttachments,
   projectMembers,
   projects,
+  sprints,
   travelRequests,
+  user as users,
 } from "@/db/schema";
 import { getEmployeeByUserId, listManagerLinks } from "@/db/queries/employees";
 import { searchHiringRecords } from "@/db/queries/hiring";
@@ -42,7 +46,10 @@ export type GlobalSearchHit = {
     | "Designation"
     | "Project"
     | "Issue"
+    | "Sprint"
+    | "Comment"
     | "Meeting"
+    | "Member"
     | "Release"
     | "Milestone"
     | "Risk"
@@ -447,6 +454,93 @@ export async function globalSearchAction(query: string): Promise<GlobalSearchHit
           type: "Meeting" as const,
           label: row.title,
           href: `/projects/${row.projectId}/meetings/${row.id}`,
+        })),
+      );
+
+      const sprintRows = await db
+        .select({
+          id: sprints.id,
+          projectId: sprints.projectId,
+          name: sprints.name,
+        })
+        .from(sprints)
+        .where(and(inArray(sprints.projectId, accessibleProjectIds), ilike(sprints.name, pattern)))
+        .limit(6);
+      hits.push(
+        ...sprintRows.map((row) => ({
+          id: row.id,
+          type: "Sprint" as const,
+          label: row.name,
+          href: `/projects/${row.projectId}/planning`,
+        })),
+      );
+
+      const commentRows = await db
+        .select({
+          id: issueComments.id,
+          body: issueComments.body,
+          issueId: issues.id,
+          projectId: issues.projectId,
+          issueKey: issues.issueKey,
+        })
+        .from(issueComments)
+        .innerJoin(issues, eq(issueComments.issueId, issues.id))
+        .where(
+          and(
+            inArray(issues.projectId, accessibleProjectIds),
+            isNull(issueComments.deletedAt),
+            ilike(issueComments.body, pattern),
+          ),
+        )
+        .limit(6);
+      hits.push(
+        ...commentRows.map((row) => ({
+          id: row.id,
+          type: "Comment" as const,
+          label: `${row.issueKey} · ${row.body.slice(0, 80)}`,
+          href: `/projects/${row.projectId}?issue=${row.issueId}`,
+        })),
+      );
+
+      const documentRows = await db
+        .select({
+          id: projectAttachments.id,
+          projectId: projectAttachments.projectId,
+          fileName: projectAttachments.fileName,
+        })
+        .from(projectAttachments)
+        .where(
+          and(
+            inArray(projectAttachments.projectId, accessibleProjectIds),
+            ilike(projectAttachments.fileName, pattern),
+          ),
+        )
+        .limit(6);
+      hits.push(
+        ...documentRows.map((row) => ({
+          id: row.id,
+          type: "Document" as const,
+          label: row.fileName,
+          href: `/projects/${row.projectId}/documents`,
+        })),
+      );
+
+      const memberRows = await db
+        .select({
+          userId: projectMembers.userId,
+          projectId: projectMembers.projectId,
+          name: users.name,
+        })
+        .from(projectMembers)
+        .innerJoin(users, eq(projectMembers.userId, users.id))
+        .where(and(inArray(projectMembers.projectId, accessibleProjectIds), ilike(users.name, pattern)))
+        .limit(6);
+      hits.push(
+        ...memberRows.map((row) => ({
+          id: `${row.projectId}-${row.userId}`,
+          type: "Member" as const,
+          label: row.name,
+          href: `/projects/${row.projectId}?tab=members`,
         })),
       );
 

@@ -1,11 +1,16 @@
 import { NextResponse } from "next/server";
 import { env } from "@/lib/env";
 import { readOAuthState } from "@/lib/oauth-state";
+import { limitSensitiveRequest } from "@/lib/sensitive-request";
 import { getCurrentUser } from "@/lib/session";
 import { saveMicrosoftConnection } from "@/services/calendar/connections";
 import { microsoftCalendarConfigured } from "@/services/calendar/microsoft";
 
 export async function GET(request: Request) {
+  const limited = limitSensitiveRequest(request, "calendar-oauth-microsoft-callback", 20);
+  if (limited) {
+    return limited;
+  }
   const url = new URL(request.url);
   const user = await getCurrentUser();
   if (!user) {

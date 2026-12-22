@@ -29,6 +29,8 @@ describe("phase 7 automation and analytics", () => {
     expect(isRegisteredAction("eval.user_code")).toBe(false);
     expect(isRegisteredAction("issue.assign")).toBe(true);
     expect(PROJECT_WORKFLOW_TRIGGERS.some((item) => item.key === "issue.created")).toBe(true);
+    expect(PROJECT_WORKFLOW_TRIGGERS.some((item) => item.key === "work.logged")).toBe(true);
+    expect(PROJECT_WORKFLOW_TRIGGERS.some((item) => item.key === "project.created")).toBe(true);
     expect(isProjectReportSource("project_issues")).toBe(true);
     expect(REPORT_SOURCE_FIELDS.project_issues).toContain("issueKey");
     const definition = parseWorkflowDefinition({

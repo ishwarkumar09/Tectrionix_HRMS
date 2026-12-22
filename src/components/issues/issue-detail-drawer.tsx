@@ -253,6 +253,14 @@ export function IssueDetailDrawer({
               </p>
             ) : null}
             <h2 className="text-xl font-semibold">{issue.title}</h2>
+            <button
+              id="issue-more-actions"
+              type="button"
+              className="mt-2 text-xs text-muted-foreground underline"
+              onClick={() => document.getElementById("drawer-title")?.focus()}
+            >
+              More actions
+            </button>
           </div>
         }
       >

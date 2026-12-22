@@ -223,6 +223,10 @@ textarea:focus-visible {
   }
 }
 
+html[data-sidebar-collapsed="true"] .app-sidebar {
+  width: 4.5rem;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

@@ -15,7 +15,7 @@ export function ThemeToggle() {
       suppressHydrationWarning
       className="inline-flex h-9 w-9 items-center justify-center gap-2 rounded-lg border border-border bg-card text-sm font-medium text-foreground hover:bg-hover sm:w-auto sm:px-3"
     >
-      {theme === "dark" ? <SunIcon /> : <MoonIcon />}
+      <span suppressHydrationWarning>{theme === "dark" ? <SunIcon /> : <MoonIcon />}</span>
       <span className="hidden sm:inline" suppressHydrationWarning>
         {theme === "dark" ? "Light" : "Dark"}
       </span>

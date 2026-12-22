@@ -95,6 +95,8 @@ export const PROJECT_WORKFLOW_TRIGGERS = WORKFLOW_TRIGGERS.filter((item) =>
     "sprint.completed",
     "meeting.scheduled",
     "work.logged",
+    "project.created",
+    "project.status_changed",
     "manual.test",
   ].includes(item.key),
 );

@@ -104,6 +104,9 @@ export async function runIntegrityChecks() {
     openSessionDupes,
     orphanLeaveLedger,
     orphanIssues,
+    crossProjectParents,
+    selfLinks,
+    duplicateActiveSprints,
     expiredSessions,
     auditCount,
     errorCount,
@@ -127,6 +130,22 @@ export async function runIntegrityChecks() {
       .where(sql`${issues.parentId} is not null and not exists (
         select 1 from issues parent where parent.id = ${issues.parentId}
       )`),
+    db.execute(sql`
+      select child.id
+      from issues child
+      inner join issues parent on parent.id = child.parent_id
+      where child.project_id <> parent.project_id
+    `),
+    db.execute(sql`
+      select id from issue_links where source_issue_id = target_issue_id
+    `),
+    db.execute(sql`
+      select project_id, count(*) as active_count
+      from sprints
+      where status = 'ACTIVE'
+      group by project_id
+      having count(*) > 1
+    `),
     db
       .select({ count: sql<number>`count(*)` })
       .from(session)
@@ -135,11 +154,20 @@ export async function runIntegrityChecks() {
     db.select({ count: sql<number>`count(*)` }).from(appErrorEvents),
   ]);
 
-  const duplicateOpenSessions = Array.isArray(openSessionDupes)
-    ? openSessionDupes.length
-    : Array.isArray((openSessionDupes as { rows?: unknown[] }).rows)
-      ? (openSessionDupes as { rows: unknown[] }).rows.length
-      : Number((openSessionDupes as { length?: number }).length ?? 0);
+  function executeRowCount(result: unknown) {
+    if (Array.isArray(result)) {
+      return result.length;
+    }
+    if (result && typeof result === "object" && Array.isArray((result as { rows?: unknown[] }).rows)) {
+      return (result as { rows: unknown[] }).rows.length;
+    }
+    return Number((result as { length?: number }).length ?? 0);
+  }
+
+  const duplicateOpenSessions = executeRowCount(openSessionDupes);
+  const crossProjectParentCount = executeRowCount(crossProjectParents);
+  const selfLinkCount = executeRowCount(selfLinks);
+  const duplicateActiveSprintCount = executeRowCount(duplicateActiveSprints);
 
   return [
     {
@@ -174,6 +202,33 @@ export async function runIntegrityChecks() {
         Number(orphanIssues[0]?.count ?? 0) === 0
           ? "Every child issue points at an existing parent"
           : `${Number(orphanIssues[0]?.count ?? 0)} issues reference a missing parent`,
+    },
+    {
+      key: "cross-project-parents",
+      label: "Cross-project parent links",
+      ok: crossProjectParentCount === 0,
+      detail:
+        crossProjectParentCount === 0
+          ? "Every parent issue belongs to the same project as its child"
+          : `${crossProjectParentCount} issues have a parent in another project`,
+    },
+    {
+      key: "self-links",
+      label: "Self issue links",
+      ok: selfLinkCount === 0,
+      detail:
+        selfLinkCount === 0
+          ? "No issue is linked to itself"
+          : `${selfLinkCount} issue links point at the same issue`,
+    },
+    {
+      key: "active-sprints",
+      label: "Active sprint uniqueness",
+      ok: duplicateActiveSprintCount === 0,
+      detail:
+        duplicateActiveSprintCount === 0
+          ? "Each project has at most one active sprint"
+          : `${duplicateActiveSprintCount} projects have more than one active sprint`,
     },
     {
       key: "expired-sessions",

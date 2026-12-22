@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useTransition } from "react";
+import { FormEvent, useEffect, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   addIssueCollaboratorAction,
@@ -52,6 +52,17 @@ export function IssueWorkPanel({
   const [pending, startTransition] = useTransition();
   const attachedLabels = new Set(attachedLabelIds);
   const attachedComponents = new Set(attachedComponentIds);
+
+  useEffect(() => {
+    function onWatch() {
+      startTransition(async () => {
+        await toggleIssueWatchAction(issueId);
+        router.refresh();
+      });
+    }
+    window.addEventListener("tectrionix:watch-issue", onWatch);
+    return () => window.removeEventListener("tectrionix:watch-issue", onWatch);
+  }, [issueId, router, startTransition]);
 
   function onLink(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
