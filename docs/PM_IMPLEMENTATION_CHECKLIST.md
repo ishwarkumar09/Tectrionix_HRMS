@@ -86,9 +86,9 @@ Legend: `[ ]` not started · `[~]` partial existing · `[x]` complete for the cu
 
 ## Phase 8 — Enterprise readiness
 
-- [ ] Security, permissions, audit, performance, accessibility
-- [ ] Responsive layouts and browser workflows
-- [ ] Integration reliability and production checks
+- [x] Security, permissions, audit, performance, accessibility
+- [x] Responsive layouts and browser workflows
+- [x] Integration reliability and production checks
 
 ## Preserve throughout
 

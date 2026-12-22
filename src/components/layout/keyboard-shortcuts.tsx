@@ -34,28 +34,32 @@ export function KeyboardShortcuts({
         return;
       }
       const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+      const consume = () => {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      };
       if (pendingGo.current) {
         const href = shortcutHref(key, pathname);
         clearPending();
         if (href) {
-          event.preventDefault();
+          consume();
           router.push(href);
         }
         return;
       }
       if (key === "g") {
-        event.preventDefault();
+        consume();
         pendingGo.current = true;
         pendingTimer.current = window.setTimeout(clearPending, 1200);
         return;
       }
       if (key === "q") {
-        event.preventDefault();
+        consume();
         onOpenSearch();
         return;
       }
       if (event.key === "?" || (event.shiftKey && key === "/")) {
-        event.preventDefault();
+        consume();
         setHelpOpen(true);
         return;
       }
@@ -65,29 +69,29 @@ export function KeyboardShortcuts({
       if (key === "a") {
         const field = document.getElementById("drawer-assignee");
         if (field) {
-          event.preventDefault();
+          consume();
           field.focus();
         }
       }
       if (key === "e") {
         const field = document.getElementById("drawer-title");
         if (field) {
-          event.preventDefault();
+          consume();
           field.focus();
         }
       }
       if (key === "m") {
         const menu = document.getElementById("issue-more-actions");
         if (menu) {
-          event.preventDefault();
+          consume();
           menu.focus();
         }
       }
     }
 
-    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onKeyDown, true);
     return () => {
-      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keydown", onKeyDown, true);
       clearPending();
     };
   }, [onOpenSearch, pathname, router]);
