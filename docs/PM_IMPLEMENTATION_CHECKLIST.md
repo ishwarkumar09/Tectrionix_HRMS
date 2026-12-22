@@ -72,11 +72,11 @@ Legend: `[ ]` not started · `[~]` partial existing · `[x]` complete for the cu
 
 ## Phase 6 — Advanced planning and delivery
 
-- [ ] Releases, milestones, dependencies
-- [ ] Risks and decisions
-- [ ] QA test management
-- [ ] Cross-project roadmaps
-- [ ] Capacity planning
+- [x] Releases, milestones, dependencies
+- [x] Risks and decisions
+- [x] QA test management
+- [x] Cross-project roadmaps
+- [x] Capacity planning
 
 ## Phase 7 — Automation and analytics
 

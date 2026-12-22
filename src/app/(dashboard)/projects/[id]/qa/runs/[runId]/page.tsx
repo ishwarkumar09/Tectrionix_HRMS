@@ -74,6 +74,7 @@ async function TestRunContent({
               <p className="text-sm text-muted-foreground">{execution.status.replaceAll("_", " ")}</p>
               {contribute ? (
                 <TestExecutionForm
+                  key={`${execution.id}-${execution.status}-${execution.actualResults ?? ""}`}
                   executionId={execution.id}
                   status={execution.status}
                   actualResults={execution.actualResults}

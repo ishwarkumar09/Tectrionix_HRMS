@@ -92,7 +92,7 @@ async function CapacityContent({ params }: { params: Promise<{ id: string }> }) 
     <section className="space-y-6">
       <PageHeader
         title={`${project.key} capacity`}
-        description={`${sprint.name}: ${committed} committed points, ${remaining} remaining. ${capacityAggregationLabel(project.capacityAggregation)}. Hours stay separate from story points.`}
+        description={`${sprint.name}: ${committed} committed points, ${remaining} remaining. ${capacityAggregationLabel(project.capacityAggregation)} Hours stay separate from story points.`}
       />
       <ProjectSectionNav projectId={project.id} current="capacity" />
       <p className="text-sm text-muted-foreground">

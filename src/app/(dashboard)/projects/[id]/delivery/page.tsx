@@ -177,7 +177,7 @@ async function DeliveryContent({ params }: { params: Promise<{ id: string }> }) 
                   {risk.ownerName ?? "Unassigned"}
                 </p>
                 {risk.mitigationPlan ? <p className="text-sm">{risk.mitigationPlan}</p> : null}
-                {manage ? <RiskStatusForm riskId={risk.id} status={risk.status} /> : null}
+                {manage ? <RiskStatusForm key={`${risk.id}-${risk.status}`} riskId={risk.id} status={risk.status} /> : null}
               </li>
             ))}
           </ul>
