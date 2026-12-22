@@ -47,6 +47,18 @@ function parsePolicyForm(formData: FormData) {
     unpaidBreakTypes: formData.getAll("unpaidBreakTypes"),
     maxBreakMinutes: formData.get("maxBreakMinutes") ?? "",
     allowRemoteAttendance: formData.get("allowRemoteAttendance") === "on",
+    overtimeEnabled: formData.get("overtimeEnabled") === "on",
+    overtimeAfterMinutes: formData.get("overtimeAfterMinutes") ?? 0,
+    minOvertimeMinutes: formData.get("minOvertimeMinutes") ?? 30,
+    overtimeRequiresApproval: formData.get("overtimeRequiresApproval") === "on",
+    flexibleSchedule: formData.get("flexibleSchedule") === "on",
+    crossesMidnight: formData.get("crossesMidnight") === "on",
+    correctionApprovalLevels: formData.get("correctionApprovalLevels") ?? 1,
+    requireCorrectionAttachment: formData.get("requireCorrectionAttachment") === "on",
+    allowedIpCidrs: String(formData.get("allowedIpCidrs") ?? "")
+      .split(",")
+      .map((value) => value.trim())
+      .filter(Boolean),
     isDefault: formData.get("isDefault") === "on",
   });
 }
@@ -94,6 +106,15 @@ export async function createAttendancePolicyAction(
           maxBreakMinutes: parsed.data.maxBreakMinutes,
         },
         allowRemoteAttendance: parsed.data.allowRemoteAttendance,
+        overtimeEnabled: parsed.data.overtimeEnabled,
+        overtimeAfterMinutes: parsed.data.overtimeAfterMinutes,
+        minOvertimeMinutes: parsed.data.minOvertimeMinutes,
+        overtimeRequiresApproval: parsed.data.overtimeRequiresApproval,
+        flexibleSchedule: parsed.data.flexibleSchedule,
+        crossesMidnight: parsed.data.crossesMidnight,
+        correctionApprovalLevels: parsed.data.correctionApprovalLevels,
+        requireCorrectionAttachment: parsed.data.requireCorrectionAttachment,
+        allowedIpCidrs: parsed.data.allowedIpCidrs,
         isDefault: parsed.data.isDefault,
       })
       .returning({ id: attendancePolicies.id });
@@ -152,6 +173,15 @@ export async function updateAttendancePolicyAction(
           maxBreakMinutes: parsed.data.maxBreakMinutes,
         },
         allowRemoteAttendance: parsed.data.allowRemoteAttendance,
+        overtimeEnabled: parsed.data.overtimeEnabled,
+        overtimeAfterMinutes: parsed.data.overtimeAfterMinutes,
+        minOvertimeMinutes: parsed.data.minOvertimeMinutes,
+        overtimeRequiresApproval: parsed.data.overtimeRequiresApproval,
+        flexibleSchedule: parsed.data.flexibleSchedule,
+        crossesMidnight: parsed.data.crossesMidnight,
+        correctionApprovalLevels: parsed.data.correctionApprovalLevels,
+        requireCorrectionAttachment: parsed.data.requireCorrectionAttachment,
+        allowedIpCidrs: parsed.data.allowedIpCidrs,
         isDefault: parsed.data.isDefault || existing.isDefault,
         updatedAt: new Date(),
       })

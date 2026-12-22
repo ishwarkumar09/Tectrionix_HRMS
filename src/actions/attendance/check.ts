@@ -1,6 +1,7 @@
 "use server";
 
 import { and, eq, isNull } from "drizzle-orm";
+import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import {
@@ -15,7 +16,9 @@ import {
   getOpenAttendanceSession,
 } from "@/db/queries/attendance";
 import { getEmployeeByUserId } from "@/db/queries/employees";
+import { getRunningTimeEntry } from "@/db/queries/time-tracking";
 import { fail, ok, type ActionResult } from "@/lib/action-result";
+import { checkoutBlockedByTimer } from "@/lib/time-tracking";
 import { normalizeBreakPolicy } from "@/lib/attendance-break-policy";
 import {
   canCheckIn,
@@ -27,7 +30,14 @@ import { getLocalWorkDate } from "@/lib/attendance-dates";
 import { writeAuditLog } from "@/lib/audit";
 import { isLoginAllowedStatus, type EmploymentStatus } from "@/lib/hrms-constants";
 import { requirePermission } from "@/lib/permissions";
+import { isIpAllowed } from "@/lib/ip-allowlist";
+import { workModeSchema } from "@/lib/validators/workforce";
 import { recomputeAttendanceRecord } from "@/services/attendance/recompute";
+import {
+  applyShiftToPolicy,
+  resolveEmployeeShift,
+} from "@/services/shifts/resolve";
+import { notifyAttendanceException } from "@/services/notifications/events";
 
 function revalidateAttendance(employeeId: string) {
   revalidatePath("/");
@@ -50,7 +60,9 @@ async function requireAttendanceEmployee() {
   return { user, employee };
 }
 
-export async function checkInAction(): Promise<ActionResult<{ recordId: string }>> {
+export async function checkInAction(
+  formData?: FormData,
+): Promise<ActionResult<{ recordId: string }>> {
   try {
     const { user, employee } = await requireAttendanceEmployee();
     const now = new Date();
@@ -66,12 +78,25 @@ export async function checkInAction(): Promise<ActionResult<{ recordId: string }
     const workDate = getLocalWorkDate(now, policy.timezone);
     const assignedPolicy =
       (await getAttendancePolicyForEmployee(employee.id, workDate)) ?? policy;
+    const shift = await resolveEmployeeShift(employee.id, workDate);
+    const effectivePolicy = applyShiftToPolicy(assignedPolicy, shift);
+    const workModeParsed = workModeSchema.safeParse(
+      formData?.get("workMode") ?? (employee.workLocation === "REMOTE" ? "REMOTE" : "OFFICE"),
+    );
+    const workMode = workModeParsed.success ? workModeParsed.data : "OFFICE";
 
     if (
-      employee.workLocation === "REMOTE" &&
+      (employee.workLocation === "REMOTE" || workMode === "REMOTE" || workMode === "WFH") &&
       !assignedPolicy.allowRemoteAttendance
     ) {
       return fail("Remote attendance is not allowed by the assigned policy.");
+    }
+
+    const headerStore = await headers();
+    const forwarded = headerStore.get("x-forwarded-for")?.split(",")[0]?.trim();
+    const requestIp = forwarded || headerStore.get("x-real-ip");
+    if (!isIpAllowed(requestIp, assignedPolicy.allowedIpCidrs ?? [])) {
+      return fail("Check-in is not allowed from this network.");
     }
 
     const openSession = await getOpenAttendanceSession(employee.id);
@@ -79,7 +104,7 @@ export async function checkInAction(): Promise<ActionResult<{ recordId: string }
       return fail("You already have an open attendance session.");
     }
 
-    const lateMinutes = lateByMinutes(now, assignedPolicy);
+    const lateMinutes = lateByMinutes(now, effectivePolicy);
     const status = resolveAttendanceStatus({
       lateByMinutes: lateMinutes,
       totalWorkedMinutes: 0,
@@ -102,6 +127,8 @@ export async function checkInAction(): Promise<ActionResult<{ recordId: string }
             status,
             firstCheckInAt: now,
             lateByMinutes: lateMinutes,
+            shiftId: shift?.id ?? null,
+            workMode,
             source: "WEB",
           })
           .returning();
@@ -112,6 +139,8 @@ export async function checkInAction(): Promise<ActionResult<{ recordId: string }
           .set({
             firstCheckInAt: now,
             lateByMinutes: lateMinutes,
+            shiftId: shift?.id ?? null,
+            workMode,
             status,
             updatedAt: now,
           })
@@ -139,6 +168,16 @@ export async function checkInAction(): Promise<ActionResult<{ recordId: string }
         lateByMinutes: lateMinutes,
       },
     });
+    if (lateMinutes > 0) {
+      await notifyAttendanceException({
+        employeeUserId: user.id,
+        employeeId: employee.id,
+        employeeName: `${employee.firstName} ${employee.lastName}`,
+        recordId,
+        workDate,
+        kind: "late",
+      });
+    }
 
     revalidateAttendance(employee.id);
     return ok({ recordId });
@@ -165,6 +204,11 @@ export async function checkOutAction(): Promise<
 
     if (!openSession) {
       return fail("Check out requires an open check-in session.");
+    }
+
+    const runningTimer = await getRunningTimeEntry(employee.id);
+    if (checkoutBlockedByTimer(Boolean(runningTimer))) {
+      return fail("Stop the running task timer before checking out.");
     }
 
     const [record] = await db
@@ -247,6 +291,16 @@ export async function checkOutAction(): Promise<
         status: totals.status,
       },
     });
+    if (totals.earlyLeaveByMinutes > 0) {
+      await notifyAttendanceException({
+        employeeUserId: user.id,
+        employeeId: employee.id,
+        employeeName: `${employee.firstName} ${employee.lastName}`,
+        recordId: record.id,
+        workDate: record.workDate,
+        kind: "early",
+      });
+    }
 
     revalidateAttendance(employee.id);
     return ok({ recordId: record.id });

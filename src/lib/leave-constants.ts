@@ -1,5 +1,6 @@
 export const LEAVE_STATUSES = [
   "PENDING",
+  "PENDING_HR",
   "APPROVED",
   "REJECTED",
   "CANCELLED",
@@ -9,6 +10,7 @@ export type LeaveStatus = (typeof LEAVE_STATUSES)[number];
 
 export const LEAVE_STATUS_LABELS: Record<LeaveStatus, string> = {
   PENDING: "Pending",
+  PENDING_HR: "Pending HR",
   APPROVED: "Approved",
   REJECTED: "Rejected",
   CANCELLED: "Cancelled",

@@ -42,5 +42,7 @@ export function canCancelAttendanceCorrection(
   requestUserId: string,
   status: string,
 ) {
-  return status === "PENDING" && user.id === requestUserId;
+  return (
+    (status === "PENDING" || status === "PENDING_HR") && user.id === requestUserId
+  );
 }

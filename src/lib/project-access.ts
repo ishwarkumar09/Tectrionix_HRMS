@@ -114,6 +114,14 @@ export function canManageSprints(
   );
 }
 
+export function canMoveBoardIssue(
+  user: AccessUser,
+  membershipRole: ProjectRole | null,
+  issue: { assigneeId: string | null; reporterId: string },
+) {
+  return canUpdateIssue(user, membershipRole, issue);
+}
+
 export function canMoveSprintIssues(
   user: AccessUser,
   membershipRole: ProjectRole | null,

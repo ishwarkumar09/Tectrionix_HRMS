@@ -283,6 +283,7 @@ export async function listAssignedIssues(userId: string) {
       dueDate: issues.dueDate,
       isBlocked: issues.isBlocked,
       projectName: projects.name,
+      parentId: issues.parentId,
     })
     .from(issues)
     .innerJoin(projects, eq(issues.projectId, projects.id))

@@ -10,6 +10,11 @@ export type AttendancePolicyRules = {
   gracePeriodMinutes: number;
   requiredWorkMinutes: number;
   halfDayThresholdMinutes?: number | null;
+  crossesMidnight?: boolean;
+  flexibleSchedule?: boolean;
+  overtimeEnabled?: boolean;
+  overtimeAfterMinutes?: number;
+  minOvertimeMinutes?: number;
 };
 
 export type AttendanceSessionInterval = {
@@ -61,6 +66,9 @@ export function lateByMinutes(
   checkInAt: Date,
   policy: AttendancePolicyRules,
 ) {
+  if (policy.flexibleSchedule) {
+    return 0;
+  }
   const localMinutes = getLocalMinutes(checkInAt, policy.timezone);
   const startMinutes = parseTimeToMinutes(policy.workStartTime);
   const lateThreshold = startMinutes + policy.gracePeriodMinutes;
@@ -74,9 +82,42 @@ export function earlyLeaveByMinutes(
   checkOutAt: Date,
   policy: AttendancePolicyRules,
 ) {
+  if (policy.flexibleSchedule) {
+    return 0;
+  }
   const localMinutes = getLocalMinutes(checkOutAt, policy.timezone);
+  const startMinutes = parseTimeToMinutes(policy.workStartTime);
   const endMinutes = parseTimeToMinutes(policy.workEndTime);
-  return Math.max(0, endMinutes - localMinutes);
+  const overnight =
+    Boolean(policy.crossesMidnight) || endMinutes <= startMinutes;
+  if (!overnight) {
+    return Math.max(0, endMinutes - localMinutes);
+  }
+  if (localMinutes < startMinutes) {
+    return Math.max(0, endMinutes - localMinutes);
+  }
+  return 24 * 60 - localMinutes + endMinutes;
+}
+
+export function overtimeMinutes(input: {
+  totalWorkedMinutes: number;
+  requiredWorkMinutes: number;
+  overtimeEnabled?: boolean;
+  overtimeAfterMinutes?: number;
+  minOvertimeMinutes?: number;
+  overtimeEligible?: boolean;
+}) {
+  if (!input.overtimeEnabled || input.overtimeEligible === false) {
+    return 0;
+  }
+  const extra =
+    input.totalWorkedMinutes -
+    input.requiredWorkMinutes -
+    (input.overtimeAfterMinutes ?? 0);
+  if (extra < (input.minOvertimeMinutes ?? 0)) {
+    return 0;
+  }
+  return Math.max(0, extra);
 }
 
 export function halfDayThresholdMinutes(policy: {

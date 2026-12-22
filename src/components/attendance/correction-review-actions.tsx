@@ -1,11 +1,13 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   cancelCorrectionAction,
   reviewCorrectionAction,
 } from "@/actions/attendance/corrections";
+import { ConfirmButton } from "@/components/ui/confirm-button";
+import { Field, FormError, Input } from "@/components/ui/field";
 
 export function CorrectionReviewActions({
   requestId,
@@ -18,80 +20,70 @@ export function CorrectionReviewActions({
 }) {
   const router = useRouter();
   const commentRef = useRef<HTMLInputElement>(null);
-  const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
-  function review(decision: "APPROVED" | "REJECTED") {
+  async function review(decision: "APPROVED" | "REJECTED") {
     const formData = new FormData();
     formData.set("requestId", requestId);
     formData.set("decision", decision);
     formData.set("reviewComment", commentRef.current?.value ?? "");
     setError(null);
-    startTransition(async () => {
-      const result = await reviewCorrectionAction(formData);
-      if (!result.success) {
-        setError(result.error);
-        return;
-      }
-      router.refresh();
-    });
+    const result = await reviewCorrectionAction(formData);
+    if (!result.success) {
+      throw new Error(result.error);
+    }
+    router.refresh();
   }
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-3">
       {canReview ? (
-        <div className="space-y-2">
-          <input
-            ref={commentRef}
-            name="reviewComment"
-            placeholder="Review comment"
-            className="w-full rounded-lg border border-input-border bg-input px-3 py-2 text-sm"
-          />
+        <div className="space-y-3">
+          <Field label="Review comment" htmlFor={`review-comment-${requestId}`}>
+            <Input
+              ref={commentRef}
+              id={`review-comment-${requestId}`}
+              name="reviewComment"
+            />
+          </Field>
           <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              disabled={pending}
-              onClick={() => review("APPROVED")}
-              className="rounded-lg bg-primary px-3 py-1.5 text-sm text-primary-foreground disabled:opacity-60"
-            >
-              Approve
-            </button>
-            <button
-              type="button"
-              disabled={pending}
-              onClick={() => review("REJECTED")}
-              className="rounded-lg border border-border px-3 py-1.5 text-sm disabled:opacity-60"
-            >
-              Reject
-            </button>
+            <ConfirmButton
+              label="Approve"
+              title="Approve this correction request?"
+              description="The attendance record for this work date will be updated with the requested times."
+              confirmLabel="Approve"
+              variant="primary"
+              onConfirm={() => review("APPROVED")}
+            />
+            <ConfirmButton
+              label="Reject"
+              title="Reject this correction request?"
+              description="The attendance record will stay unchanged."
+              confirmLabel="Reject"
+              destructive
+              onConfirm={() => review("REJECTED")}
+            />
           </div>
         </div>
       ) : null}
       {canCancel ? (
-        <button
-          type="button"
-          disabled={pending}
-          onClick={() => {
+        <ConfirmButton
+          label="Cancel request"
+          title="Cancel this correction request?"
+          description="The request will be withdrawn and will no longer be reviewed."
+          confirmLabel="Cancel request"
+          destructive
+          onConfirm={async () => {
             setError(null);
-            startTransition(async () => {
-              const result = await cancelCorrectionAction(requestId);
-              if (!result.success) {
-                setError(result.error);
-                return;
-              }
-              router.refresh();
-            });
+            const result = await cancelCorrectionAction(requestId);
+            if (!result.success) {
+              throw new Error(result.error);
+            }
+            router.refresh();
           }}
-          className="rounded-lg border border-border px-3 py-1.5 text-sm disabled:opacity-60"
-        >
-          Cancel request
-        </button>
+        />
       ) : null}
-      {error ? (
-        <p className="text-sm text-danger" role="alert">
-          {error}
-        </p>
-      ) : null}
+      <FormError message={error} />
     </div>
   );
 }

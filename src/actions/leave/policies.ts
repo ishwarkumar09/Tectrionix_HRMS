@@ -68,6 +68,12 @@ export async function createLeavePolicyAction(
       allowNegativeBalance: formData.get("allowNegativeBalance") === "on",
       halfDayAllowed: formData.get("halfDayAllowed") === "on",
       requiresReason: formData.get("requiresReason") === "on",
+      minNoticeDays: formData.get("minNoticeDays") ?? 0,
+      maxDurationDays: formData.get("maxDurationDays") ?? "",
+      sandwichPolicy: formData.get("sandwichPolicy") === "on",
+      probationRestricted: formData.get("probationRestricted") === "on",
+      requiresAttachment: formData.get("requiresAttachment") === "on",
+      approvalLevels: formData.get("approvalLevels") ?? 1,
       accrualType: formData.get("accrualType"),
       effectiveFrom: formData.get("effectiveFrom"),
       effectiveTo: formData.get("effectiveTo") ?? "",
@@ -98,6 +104,64 @@ export async function createLeavePolicyAction(
   }
 }
 
+export async function updateLeavePolicyAction(
+  formData: FormData,
+): Promise<ActionResult<{ id: string }>> {
+  try {
+    const actor = await requirePermission("leave.manage_policy");
+    const policyId = String(formData.get("policyId") ?? "");
+    if (!policyId) {
+      return fail("Leave policy is required.");
+    }
+    const parsed = leavePolicyWriteSchema.safeParse({
+      name: formData.get("name"),
+      leaveTypeId: formData.get("leaveTypeId"),
+      annualAllowance: formData.get("annualAllowance"),
+      carryForwardLimit: formData.get("carryForwardLimit") ?? 0,
+      allowNegativeBalance: formData.get("allowNegativeBalance") === "on",
+      halfDayAllowed: formData.get("halfDayAllowed") === "on",
+      requiresReason: formData.get("requiresReason") === "on",
+      minNoticeDays: formData.get("minNoticeDays") ?? 0,
+      maxDurationDays: formData.get("maxDurationDays") ?? "",
+      sandwichPolicy: formData.get("sandwichPolicy") === "on",
+      probationRestricted: formData.get("probationRestricted") === "on",
+      requiresAttachment: formData.get("requiresAttachment") === "on",
+      approvalLevels: formData.get("approvalLevels") ?? 1,
+      accrualType: formData.get("accrualType"),
+      effectiveFrom: formData.get("effectiveFrom"),
+      effectiveTo: formData.get("effectiveTo") ?? "",
+    });
+    if (!parsed.success) {
+      return fail(parsed.error.issues[0]?.message ?? "Invalid leave policy.");
+    }
+
+    const [existing] = await db
+      .select({ id: leavePolicies.id })
+      .from(leavePolicies)
+      .where(eq(leavePolicies.id, policyId))
+      .limit(1);
+    if (!existing) {
+      return fail("Leave policy was not found.");
+    }
+
+    await db.update(leavePolicies).set(parsed.data).where(eq(leavePolicies.id, policyId));
+    await ensureLeaveBalancesForAllEmployees();
+    await writeAuditLog({
+      actorId: actor.id,
+      action: "leave.policy_updated",
+      entityType: "leave_policy",
+      entityId: policyId,
+      afterData: parsed.data,
+    });
+    revalidateLeaveAdmin();
+    return ok({ id: policyId });
+  } catch (error) {
+    return fail(
+      error instanceof Error ? error.message : "Unable to update leave policy.",
+    );
+  }
+}
+
 export async function createHolidayAction(
   formData: FormData,
 ): Promise<ActionResult<{ id: string }>> {
@@ -108,6 +172,7 @@ export async function createHolidayAction(
       holidayDate: formData.get("holidayDate"),
       scope: formData.get("scope") ?? "ORGANIZATION",
       departmentId: formData.get("departmentId") ?? "",
+      officeId: formData.get("officeId") ?? "",
       isOptional: formData.get("isOptional") === "on",
     });
     if (!parsed.success) {
@@ -121,6 +186,7 @@ export async function createHolidayAction(
         holidayDate: parsed.data.holidayDate,
         scope: parsed.data.scope,
         departmentId: parsed.data.departmentId ?? null,
+        officeId: parsed.data.officeId ?? null,
         isOptional: parsed.data.isOptional,
       })
       .returning({ id: holidays.id });

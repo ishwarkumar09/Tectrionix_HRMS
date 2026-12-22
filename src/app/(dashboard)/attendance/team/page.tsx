@@ -1,11 +1,16 @@
 import { Suspense } from "react";
+import { PageSkeleton } from "@/components/ui/skeleton";
 import Link from "next/link";
 import { AttendanceCalendar } from "@/components/attendance/attendance-calendar";
 import { AttendanceDayDetail } from "@/components/attendance/attendance-day-detail";
+import { Badge } from "@/components/ui/badge";
+import { buttonClassName } from "@/components/ui/button";
 import { DataTable } from "@/components/ui/data-table";
 import { EmptyState } from "@/components/ui/empty-state";
+import { filterControlClassName } from "@/components/ui/field";
 import { FilterBar } from "@/components/ui/filter-bar";
 import { PageHeader } from "@/components/ui/page-header";
+import { PersonCell } from "@/components/ui/avatar";
 import {
   getAttendanceDayDetail,
   getDefaultAttendancePolicy,
@@ -16,12 +21,13 @@ import {
 import { listActiveDepartments } from "@/db/queries/departments";
 import { getEmployeeByUserId, listManagerLinks } from "@/db/queries/employees";
 import { calendarDaysForMonth } from "@/lib/attendance-calendar";
-import { attendanceStatusLabel } from "@/lib/attendance-constants";
+import { ATTENDANCE_STATUSES, attendanceStatusLabel } from "@/lib/attendance-constants";
 import { getLocalWeekday, getLocalWorkDate, monthDateRange } from "@/lib/attendance-dates";
 import { normalizeWeekOffDays } from "@/lib/attendance-break-policy";
 import { visibleAttendanceEmployeeIds } from "@/lib/attendance-scope";
+import { formatDurationMinutes } from "@/lib/format";
 import { employeeDisplayName } from "@/lib/hrms-constants";
-import { getOrganizationTimezone, getOrganizationWeekStartsOn } from "@/lib/organization";
+import { getOrganizationDateFormat, getOrganizationTimezone, getOrganizationWeekStartsOn } from "@/lib/organization";
 import { requirePageAccess } from "@/lib/page-access";
 import { attendanceListQuerySchema } from "@/lib/validators/attendance";
 
@@ -65,6 +71,7 @@ async function TeamAttendanceContent({
   });
   const filters = parsed.success ? parsed.data : attendanceListQuerySchema.parse({});
   const timezone = await getOrganizationTimezone();
+  const dateFormat = await getOrganizationDateFormat();
   const weekStartsOn = await getOrganizationWeekStartsOn();
   const workDate = filters.date ?? getLocalWorkDate(new Date(), timezone);
   const month = filters.month ?? workDate.slice(0, 7);
@@ -157,7 +164,7 @@ async function TeamAttendanceContent({
         actions={
           <a
             href={exportHref()}
-            className="rounded-lg border border-border px-3 py-2 text-sm"
+            className={buttonClassName({ variant: "secondary" })}
           >
             Export CSV
           </a>
@@ -169,18 +176,21 @@ async function TeamAttendanceContent({
             name="q"
             defaultValue={filters.q}
             placeholder="Search name or code"
-            className="w-full rounded-lg border border-input-border bg-input px-3 py-2 text-sm sm:max-w-xs"
+            aria-label="Search name or code"
+            className={`${filterControlClassName} w-full sm:max-w-xs`}
           />
           <input
             type="date"
             name="date"
             defaultValue={workDate}
-            className="rounded-lg border border-input-border bg-input px-3 py-2 text-sm"
+            aria-label="Work date"
+            className={filterControlClassName}
           />
           <select
             name="departmentId"
             defaultValue={filters.departmentId ?? ""}
-            className="rounded-lg border border-input-border bg-input px-3 py-2 text-sm"
+            aria-label="Department"
+            className={filterControlClassName}
           >
             <option value="">All departments</option>
             {departments.map((department) => (
@@ -192,7 +202,8 @@ async function TeamAttendanceContent({
           <select
             name="employeeId"
             defaultValue={filters.employeeId ?? ""}
-            className="rounded-lg border border-input-border bg-input px-3 py-2 text-sm"
+            aria-label="Employee"
+            className={filterControlClassName}
           >
             <option value="">All employees</option>
             {employees.map((employee) => (
@@ -204,48 +215,59 @@ async function TeamAttendanceContent({
           <select
             name="status"
             defaultValue={filters.status ?? ""}
-            className="rounded-lg border border-input-border bg-input px-3 py-2 text-sm"
+            aria-label="Status"
+            className={filterControlClassName}
           >
             <option value="">All statuses</option>
-            <option value="PRESENT">Present</option>
-            <option value="LATE">Late</option>
-            <option value="HALF_DAY">Half day</option>
-            <option value="PENDING">Pending</option>
-            <option value="WEEK_OFF">Week off</option>
+            {ATTENDANCE_STATUSES.map((status) => (
+              <option key={status} value={status}>
+                {attendanceStatusLabel(status)}
+              </option>
+            ))}
           </select>
-          <button type="submit" className="rounded-lg border border-border px-3 py-2 text-sm">
+          <button type="submit" className={buttonClassName({ variant: "secondary", className: "shrink-0" })}>
             Apply
           </button>
         </FilterBar>
       </form>
       <DataTable
+        tableId="team-attendance"
         rows={rows}
         getRowKey={(row) => row.id}
         emptyTitle="No team attendance rows"
         emptyDescription="No employees matched the current team scope and filters."
+        searchPlaceholder="Search employee"
         columns={[
           {
-            key: "code",
-            header: "Code",
+            key: "name",
+            header: "Employee",
+            hideable: false,
             render: (row) => (
-              <Link
-                href={`/attendance/team?employeeId=${row.id}&date=${workDate}&month=${month}`}
-                className="underline"
-              >
-                {row.employeeCode}
+              <Link href={`/attendance/team?employeeId=${row.id}&date=${workDate}&month=${month}`}>
+                <PersonCell name={row.name} secondary={row.employeeCode} />
               </Link>
             ),
+            searchValue: (row) => `${row.name} ${row.employeeCode}`,
+            sortValue: (row) => row.name,
           },
-          { key: "name", header: "Name", render: (row) => row.name },
           {
             key: "department",
             header: "Department",
-            render: (row) => row.departmentName ?? "—",
+            render: (row) => row.departmentName ?? "Not assigned",
+            searchValue: (row) => row.departmentName ?? "",
           },
           {
             key: "status",
             header: "Status",
-            render: (row) => attendanceStatusLabel(row.status),
+            render: (row) => <Badge>{attendanceStatusLabel(row.status)}</Badge>,
+            searchValue: (row) => attendanceStatusLabel(row.status),
+          },
+          {
+            key: "worked",
+            header: "Worked",
+            align: "right",
+            render: (row) => formatDurationMinutes(row.worked),
+            sortValue: (row) => row.worked,
           },
         ]}
       />
@@ -278,6 +300,7 @@ async function TeamAttendanceContent({
               workedMinutes={dayDetail.record?.totalWorkedMinutes}
               sessions={dayDetail.sessions}
               breaks={dayDetail.breaks}
+              dateFormat={dateFormat}
             />
           ) : null}
         </>
@@ -292,7 +315,7 @@ export default function TeamAttendancePage({
   searchParams: SearchParams;
 }) {
   return (
-    <Suspense fallback={<p className="text-sm text-muted">Loading team attendance...</p>}>
+    <Suspense fallback={<PageSkeleton />}>
       <TeamAttendanceContent searchParams={searchParams} />
     </Suspense>
   );

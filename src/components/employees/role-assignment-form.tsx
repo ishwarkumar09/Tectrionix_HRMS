@@ -3,6 +3,8 @@
 import { FormEvent, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { updateEmployeeRolesAction } from "@/actions/users/roles";
+import { Button } from "@/components/ui/button";
+import { FormError, FormSuccess } from "@/components/ui/field";
 
 type RoleAssignmentFormProps = {
   employeeId: string;
@@ -57,21 +59,11 @@ export function RoleAssignmentForm({
           </label>
         ))}
       </div>
-      {error ? (
-        <p className="rounded-lg bg-danger-bg px-3 py-2 text-sm text-danger" role="alert">
-          {error}
-        </p>
-      ) : null}
-      {message ? (
-        <p className="rounded-lg border border-border px-3 py-2 text-sm">{message}</p>
-      ) : null}
-      <button
-        type="submit"
-        disabled={pending}
-        className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-60"
-      >
+      <FormError message={error} />
+      <FormSuccess message={message} />
+      <Button type="submit" loading={pending}>
         {pending ? "Saving..." : "Save roles"}
-      </button>
+      </Button>
     </form>
   );
 }

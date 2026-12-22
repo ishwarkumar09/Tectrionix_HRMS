@@ -2,7 +2,7 @@
 
 Internal company work management platform for people, attendance, leave, projects, and time tracking.
 
-This repository is being built in phases from `PROJECT_SPEC.md`. Current completed work includes foundation, authentication, the application shell, HRMS employee records, attendance, leave management, project/issue management, and backlog/sprint planning.
+This repository implements `PROJECT_SPEC.md` through notifications, reports, hardening, and development demo seed data. Completed work includes foundation, authentication, the application shell, HRMS employee records, attendance, leave management, project/issue management, backlog/sprint planning, the active sprint board with standup, task time tracking, in-app notifications, and role-scoped reports.
 
 ## Requirements
 
@@ -48,11 +48,13 @@ npm run db:generate
 # Apply pending migrations
 npm run db:migrate
 
-# Seed roles, permissions, organization settings, the initial admin, the admin employee, attendance policy, leave types, and holidays
+# Seed roles, permissions, organization settings, the initial admin, attendance policy, leave types, holidays, and development demo data
 npm run db:seed
 ```
 
-`npm run db:seed` is safe to re-run. It skips records that already exist.
+`npm run db:seed` is safe to re-run. It skips records that already exist. Demo users and sample attendance/leave records are created only outside production. See `docs/DEPLOYMENT.md` for environment variables, backup, restore, and migration steps.
+
+Metric definitions for reports live in `src/lib/report-metrics.ts`.
 
 To confirm the database is reachable:
 
@@ -69,6 +71,7 @@ psql -h localhost -p 5434 -U postgres -d tectrionix_hrms -c "\dt"
 - `npm test` — unit tests
 - `npm run db:generate` — generate a Drizzle migration
 - `npm run db:migrate` — apply migrations
-- `npm run db:seed` — seed roles, permissions, organization settings, the initial admin, attendance policy, leave types, and holidays
+- `npm run db:seed` — seed roles, permissions, organization settings, the initial admin, attendance policy, leave types, holidays, and development demo data
+- `npm run build` — production build
 
 Never commit `.env.local` or production credentials.

@@ -11,28 +11,24 @@ export const APP_NAVIGATION: NavItem[] = [
   { href: "/", label: "Overview" },
   {
     href: "/people/profile",
-    label: "My Profile",
-    anyOf: ["employees.read_self"],
-  },
-  {
-    href: "/my-work",
-    label: "My Work",
-    anyOf: ["issues.read", "employees.read_self"],
-  },
-  {
-    href: "/projects",
-    label: "Projects",
-    anyOf: ["projects.read"],
-  },
-  {
-    href: "/people/employees",
     label: "People",
     anyOf: [
+      "employees.read_self",
       "employees.read_all",
       "employees.read_team",
       "employees.manage",
     ],
     children: [
+      {
+        href: "/people/profile",
+        label: "My Profile",
+        anyOf: ["employees.read_self"],
+      },
+      {
+        href: "/team",
+        label: "My Team",
+        anyOf: ["employees.read_team", "employees.read_all"],
+      },
       {
         href: "/people/employees",
         label: "Employees",
@@ -53,11 +49,21 @@ export const APP_NAVIGATION: NavItem[] = [
         label: "Organization chart",
         anyOf: ["employees.read_all", "employees.read_team"],
       },
+      {
+        href: "/people/organization",
+        label: "Organization structure",
+        anyOf: ["organization.manage", "employees.read_all"],
+      },
+      {
+        href: "/people/corrections",
+        label: "Profile corrections",
+        anyOf: ["employees.manage"],
+      },
     ],
   },
   {
     href: "/attendance/my-attendance",
-    label: "Attendance",
+    label: "Time and Attendance",
     anyOf: [
       "attendance.read_self",
       "attendance.read_team",
@@ -89,6 +95,26 @@ export const APP_NAVIGATION: NavItem[] = [
         label: "Attendance Policies",
         anyOf: ["attendance.manage"],
       },
+      {
+        href: "/attendance/shifts",
+        label: "Shifts",
+        anyOf: ["shifts.read_self", "shifts.read_team", "shifts.manage"],
+      },
+      {
+        href: "/attendance/roster",
+        label: "Roster",
+        anyOf: ["shifts.read_self", "shifts.read_team", "shifts.manage"],
+      },
+      {
+        href: "/attendance/shift-requests",
+        label: "Shift Requests",
+        anyOf: ["shifts.read_self", "shifts.approve", "shifts.manage"],
+      },
+      {
+        href: "/attendance/overtime",
+        label: "Overtime",
+        anyOf: ["attendance.read_self", "overtime.approve", "attendance.manage"],
+      },
     ],
   },
   {
@@ -116,23 +142,64 @@ export const APP_NAVIGATION: NavItem[] = [
         label: "Leave Policies",
         anyOf: ["leave.manage_policy"],
       },
+      {
+        href: "/leave/holidays",
+        label: "Holidays",
+        anyOf: ["leave.read_self", "leave.read_team", "leave.read_all"],
+      },
     ],
   },
   {
-    href: "/time-tracking",
-    label: "Time Tracking",
-    anyOf: ["issues.read", "employees.read_self"],
+    href: "/my-work",
+    label: "Work Management",
+    anyOf: ["issues.read", "projects.read", "employees.read_self"],
+    children: [
+      {
+        href: "/my-work",
+        label: "My Work",
+        anyOf: ["issues.read", "employees.read_self"],
+      },
+      {
+        href: "/projects",
+        label: "Projects",
+        anyOf: ["projects.read"],
+      },
+      {
+        href: "/time-tracking",
+        label: "Time Tracking",
+        anyOf: ["issues.read", "employees.read_self"],
+      },
+      {
+        href: "/timesheets",
+        label: "Timesheets",
+        anyOf: ["issues.update", "timesheets.approve", "employees.manage"],
+      },
+    ],
   },
   {
     href: "/reports",
-    label: "Reports",
+    label: "Analytics",
     anyOf: ["reports.read"],
+    children: [
+      {
+        href: "/reports",
+        label: "Reports",
+        anyOf: ["reports.read"],
+      },
+    ],
   },
   { href: "/notifications", label: "Notifications" },
   {
     href: "/settings",
-    label: "Settings",
+    label: "Administration",
     anyOf: ["settings.manage"],
+    children: [
+      {
+        href: "/settings",
+        label: "Settings",
+        anyOf: ["settings.manage"],
+      },
+    ],
   },
 ];
 

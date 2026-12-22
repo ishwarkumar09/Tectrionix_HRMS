@@ -1,7 +1,12 @@
 import { Suspense } from "react";
+import { PageSkeleton } from "@/components/ui/skeleton";
+import { buttonClassName } from "@/components/ui/button";
+import { DataTable } from "@/components/ui/data-table";
+import { filterControlClassName } from "@/components/ui/field";
 import { FilterBar } from "@/components/ui/filter-bar";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
+import { PersonCell } from "@/components/ui/avatar";
 import { listActiveDepartments } from "@/db/queries/departments";
 import { getEmployeeByUserId, listManagerLinks } from "@/db/queries/employees";
 import {
@@ -12,7 +17,8 @@ import {
 import { monthDateRange } from "@/lib/attendance-dates";
 import { visibleLeaveEmployeeIds } from "@/lib/leave-access";
 import { employeeDisplayName } from "@/lib/hrms-constants";
-import { getOrganizationTimezone } from "@/lib/organization";
+import { formatDate } from "@/lib/format";
+import { getOrganizationDateFormat, getOrganizationTimezone } from "@/lib/organization";
 import { getLocalWorkDate } from "@/lib/attendance-dates";
 import { requirePageAccess } from "@/lib/page-access";
 import { leaveCalendarQuerySchema } from "@/lib/validators/leave";
@@ -53,6 +59,7 @@ async function LeaveCalendarContent({
   });
   const filters = parsed.success ? parsed.data : leaveCalendarQuerySchema.parse({});
   const timezone = await getOrganizationTimezone();
+  const dateFormat = await getOrganizationDateFormat();
   const month = filters.month ?? getLocalWorkDate(new Date(), timezone).slice(0, 7);
   const range = monthDateRange(month);
   const viewer = await getEmployeeByUserId(access.user.id);
@@ -90,12 +97,14 @@ async function LeaveCalendarContent({
             type="month"
             name="month"
             defaultValue={month}
-            className="rounded-lg border border-input-border bg-input px-3 py-2 text-sm"
+            aria-label="Month"
+            className={filterControlClassName}
           />
           <select
             name="departmentId"
             defaultValue={filters.departmentId ?? ""}
-            className="rounded-lg border border-input-border bg-input px-3 py-2 text-sm"
+            aria-label="Department"
+            className={filterControlClassName}
           >
             <option value="">All departments</option>
             {departments.map((department) => (
@@ -107,7 +116,8 @@ async function LeaveCalendarContent({
           <select
             name="leaveTypeId"
             defaultValue={filters.leaveTypeId ?? ""}
-            className="rounded-lg border border-input-border bg-input px-3 py-2 text-sm"
+            aria-label="Leave type"
+            className={filterControlClassName}
           >
             <option value="">All leave types</option>
             {types.map((type) => (
@@ -116,40 +126,70 @@ async function LeaveCalendarContent({
               </option>
             ))}
           </select>
-          <button type="submit" className="rounded-lg border border-border px-3 py-2 text-sm">
+          <button type="submit" className={buttonClassName({ variant: "secondary", className: "shrink-0" })}>
             Apply
           </button>
         </FilterBar>
       </form>
-      <article className="rounded-2xl border border-border bg-card p-5">
-        <h2 className="text-sm font-medium text-muted">Holidays</h2>
-        {holidays.length === 0 ? (
-          <p className="mt-3 text-sm text-muted-foreground">No holidays this month.</p>
-        ) : (
-          <ul className="mt-3 space-y-2 text-sm">
-            {holidays.map((holiday) => (
-              <li key={holiday.id}>
-                {holiday.holidayDate} · {holiday.name}
-                {holiday.isOptional ? " · Optional" : ""}
-              </li>
-            ))}
-          </ul>
-        )}
-      </article>
-      <article className="rounded-2xl border border-border bg-card p-5">
-        <h2 className="text-sm font-medium text-muted">Approved leave</h2>
-        {filteredLeave.length === 0 ? (
-          <p className="mt-3 text-sm text-muted-foreground">No approved leave this month.</p>
-        ) : (
-          <ul className="mt-3 space-y-2 text-sm">
-            {filteredLeave.map((row) => (
-              <li key={row.id}>
-                {employeeDisplayName(row)} · {row.leaveTypeName} · {row.startDate} to {row.endDate}
-              </li>
-            ))}
-          </ul>
-        )}
-      </article>
+      <DataTable
+        tableId="leave-calendar-holidays"
+        rows={holidays}
+        getRowKey={(row) => row.id}
+        emptyTitle="No holidays this month"
+        emptyDescription="Configured holidays for the selected month will appear here."
+        searchPlaceholder="Search holidays"
+        columns={[
+          {
+            key: "date",
+            header: "Date",
+            render: (row) => formatDate(row.holidayDate, dateFormat),
+            sortValue: (row) => row.holidayDate,
+          },
+          {
+            key: "name",
+            header: "Holiday",
+            hideable: false,
+            render: (row) => row.name,
+            searchValue: (row) => row.name,
+          },
+          {
+            key: "optional",
+            header: "Type",
+            render: (row) => (row.isOptional ? "Optional" : "Mandatory"),
+          },
+        ]}
+      />
+      <DataTable
+        tableId="leave-calendar-leave"
+        rows={filteredLeave}
+        getRowKey={(row) => row.id}
+        emptyTitle="No approved leave this month"
+        emptyDescription="Approved leave in your permitted scope will appear here."
+        searchPlaceholder="Search employee or leave type"
+        columns={[
+          {
+            key: "employee",
+            header: "Employee",
+            hideable: false,
+            render: (row) => <PersonCell name={employeeDisplayName(row)} />,
+            searchValue: (row) => employeeDisplayName(row),
+            sortValue: (row) => employeeDisplayName(row),
+          },
+          {
+            key: "type",
+            header: "Leave type",
+            render: (row) => row.leaveTypeName,
+            searchValue: (row) => row.leaveTypeName,
+          },
+          {
+            key: "dates",
+            header: "Dates",
+            render: (row) =>
+              `${formatDate(row.startDate, dateFormat)} – ${formatDate(row.endDate, dateFormat)}`,
+            sortValue: (row) => row.startDate,
+          },
+        ]}
+      />
     </section>
   );
 }
@@ -160,7 +200,7 @@ export default function LeaveCalendarPage({
   searchParams: SearchParams;
 }) {
   return (
-    <Suspense fallback={<p className="text-sm text-muted">Loading leave calendar...</p>}>
+    <Suspense fallback={<PageSkeleton />}>
       <LeaveCalendarContent searchParams={searchParams} />
     </Suspense>
   );

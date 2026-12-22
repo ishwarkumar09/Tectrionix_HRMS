@@ -27,13 +27,15 @@ export function calculateLeaveDuration(input: {
   weekOffDays: number[];
   holidayDates: string[];
   timezone: string;
+  sandwichPolicy?: boolean;
 }) {
   if (input.endDate < input.startDate) {
     return 0;
   }
 
   const holidays = new Set(input.holidayDates);
-  const workingDays = eachDate(input.startDate, input.endDate).filter((date) => {
+  const dates = eachDate(input.startDate, input.endDate);
+  const workingDays = dates.filter((date) => {
     if (holidays.has(date)) {
       return false;
     }
@@ -44,7 +46,27 @@ export function calculateLeaveDuration(input: {
     return workingDays.length === 1 && input.startDate === input.endDate ? 0.5 : 0;
   }
 
+  if (input.sandwichPolicy && workingDays.length > 0) {
+    return dates.length;
+  }
+
   return workingDays.length;
+}
+
+export function carryForwardOpeningBalance(input: {
+  previousAvailable: number;
+  carryForwardLimit: number;
+}) {
+  return Math.max(
+    0,
+    Math.min(Number(input.previousAvailable), Number(input.carryForwardLimit)),
+  );
+}
+
+export function daysBetween(fromDate: string, toDate: string) {
+  const from = new Date(`${fromDate}T00:00:00.000Z`).getTime();
+  const to = new Date(`${toDate}T00:00:00.000Z`).getTime();
+  return Math.round((to - from) / 86_400_000);
 }
 
 export function computeAvailableBalance(input: {

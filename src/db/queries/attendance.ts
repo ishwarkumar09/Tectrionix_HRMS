@@ -242,6 +242,10 @@ export async function getTodayAttendanceSnapshot(employeeId: string) {
   const workDate = getLocalWorkDate(new Date(), policy.timezone);
   const assignedPolicy =
     (await getAttendancePolicyForEmployee(employeeId, workDate)) ?? policy;
+  const { resolveEmployeeShift, applyShiftToPolicy } = await import(
+    "@/services/shifts/resolve"
+  );
+  const shift = await resolveEmployeeShift(employeeId, workDate);
   const record = await getAttendanceRecordForDate(employeeId, workDate);
   const sessions = record ? await listAttendanceSessions(record.id) : [];
   const breaks = await listAttendanceBreaksForSessions(
@@ -252,7 +256,9 @@ export async function getTodayAttendanceSnapshot(employeeId: string) {
     : null;
 
   return {
-    policy: assignedPolicy,
+    policy: applyShiftToPolicy(assignedPolicy, shift),
+    assignedPolicy,
+    shift,
     workDate,
     record,
     sessions,
@@ -455,6 +461,8 @@ export async function listCorrectionRequests(filters: {
       reviewerId: attendanceCorrectionRequests.reviewerId,
       reviewedAt: attendanceCorrectionRequests.reviewedAt,
       reviewComment: attendanceCorrectionRequests.reviewComment,
+      approvalStage: attendanceCorrectionRequests.approvalStage,
+      attachmentFileName: attendanceCorrectionRequests.attachmentFileName,
       createdAt: attendanceCorrectionRequests.createdAt,
       employeeCode: employees.employeeCode,
       firstName: employees.firstName,

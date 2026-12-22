@@ -1,37 +1,30 @@
 "use server";
 
-import { hashPassword } from "better-auth/crypto";
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
+import { employees, session, user } from "@/db/schema";
+import { getEmployeeByUserId, getEmployeeRecord } from "@/db/queries/employees";
 import {
-  account,
-  employees,
-  roleDefinitions,
-  session,
-  user,
-  userRoles,
-} from "@/db/schema";
+  detectLifecycleChanges,
+  loadLifecycleLabels,
+  organizationEffectiveDate,
+  writeEmploymentHistory,
+} from "@/services/employees/history";
 import {
-  getEmployeeByUserId,
-  getEmployeeRecord,
-  listEmployeeCodes,
-  listManagerLinks,
-} from "@/db/queries/employees";
-import { assignDefaultAttendancePolicy } from "@/lib/assign-attendance-policy";
-import { ensureLeaveBalancesForEmployee } from "@/services/leave/balances";
+  assertManagerAssignment,
+  createEmployeeRecord,
+} from "@/services/employees/create";
+import { applyEmploymentStatusChange } from "@/services/employees/status";
 import { fail, ok, type ActionResult } from "@/lib/action-result";
 import { writeAuditLog } from "@/lib/audit";
-import { nextEmployeeCode } from "@/lib/employee-code";
 import {
   employeeDisplayName,
   isLoginAllowedStatus,
   type EmploymentStatus,
 } from "@/lib/hrms-constants";
-import { wouldCreateManagerCycle } from "@/lib/manager-hierarchy";
 import { requirePermission } from "@/lib/permissions";
 import { getCurrentUser } from "@/lib/session";
-import { generateTemporaryPassword } from "@/lib/temporary-password";
 import {
   employeeSelfUpdateSchema,
   employeeWriteSchema,
@@ -58,31 +51,20 @@ function readEmployeeForm(formData: FormData) {
     departmentId: formData.get("departmentId") ?? "",
     designationId: formData.get("designationId") ?? "",
     managerId: formData.get("managerId") ?? "",
+    secondaryManagerId: formData.get("secondaryManagerId") ?? "",
     joiningDate: formData.get("joiningDate"),
+    confirmationDate: formData.get("confirmationDate") ?? "",
+    probationEndDate: formData.get("probationEndDate") ?? "",
     employmentType: formData.get("employmentType"),
     employmentStatus: formData.get("employmentStatus"),
     workLocation: formData.get("workLocation"),
+    legalEntityId: formData.get("legalEntityId") ?? "",
+    officeId: formData.get("officeId") ?? "",
+    businessUnitId: formData.get("businessUnitId") ?? "",
+    costCenterId: formData.get("costCenterId") ?? "",
+    jobGradeId: formData.get("jobGradeId") ?? "",
+    jobLevelId: formData.get("jobLevelId") ?? "",
   });
-}
-
-async function assertManagerAssignment(
-  employeeId: string | null,
-  managerId: string | null,
-) {
-  if (!managerId) {
-    return null;
-  }
-
-  const manager = await getEmployeeRecord(managerId);
-  if (!manager) {
-    return "Choose a valid manager.";
-  }
-
-  if (employeeId && wouldCreateManagerCycle(employeeId, managerId, await listManagerLinks())) {
-    return "That manager assignment would create a reporting cycle.";
-  }
-
-  return null;
 }
 
 export async function createEmployeeAction(
@@ -95,106 +77,13 @@ export async function createEmployeeAction(
       return fail(parsed.error.issues[0]?.message ?? "Invalid employee.");
     }
 
-    const managerError = await assertManagerAssignment(null, parsed.data.managerId);
-    if (managerError) {
-      return fail(managerError);
-    }
-
-    const employeeCode =
-      parsed.data.employeeCode || nextEmployeeCode(await listEmployeeCodes());
-    const temporaryPassword = generateTemporaryPassword();
-    const displayName = employeeDisplayName(parsed.data);
-    const loginAllowed = isLoginAllowedStatus(parsed.data.employmentStatus);
-
-    const created = await db.transaction(async (tx) => {
-      const [existingUser] = await tx
-        .select({ id: user.id })
-        .from(user)
-        .where(eq(user.email, parsed.data.workEmail))
-        .limit(1);
-      if (existingUser) {
-        throw new Error("An account with that work email already exists.");
-      }
-
-      const [existingCode] = await tx
-        .select({ id: employees.id })
-        .from(employees)
-        .where(eq(employees.employeeCode, employeeCode))
-        .limit(1);
-      if (existingCode) {
-        throw new Error("That employee code is already in use.");
-      }
-
-      const [createdUser] = await tx
-        .insert(user)
-        .values({
-          name: displayName,
-          email: parsed.data.workEmail,
-          emailVerified: true,
-          status: loginAllowed ? "ACTIVE" : "INACTIVE",
-        })
-        .returning({ id: user.id });
-
-      await tx.insert(account).values({
-        accountId: createdUser.id,
-        providerId: "credential",
-        userId: createdUser.id,
-        password: await hashPassword(temporaryPassword),
-      });
-
-      const [employeeRole] = await tx
-        .select({ id: roleDefinitions.id })
-        .from(roleDefinitions)
-        .where(eq(roleDefinitions.key, "EMPLOYEE"))
-        .limit(1);
-      if (!employeeRole) {
-        throw new Error("The Employee role has not been seeded.");
-      }
-
-      await tx.insert(userRoles).values({
-        userId: createdUser.id,
-        roleId: employeeRole.id,
-      });
-
-      const [createdEmployee] = await tx
-        .insert(employees)
-        .values({
-          userId: createdUser.id,
-          employeeCode,
-          firstName: parsed.data.firstName,
-          lastName: parsed.data.lastName,
-          workEmail: parsed.data.workEmail,
-          phone: parsed.data.phone,
-          departmentId: parsed.data.departmentId,
-          designationId: parsed.data.designationId,
-          managerId: parsed.data.managerId,
-          joiningDate: parsed.data.joiningDate,
-          employmentType: parsed.data.employmentType,
-          employmentStatus: parsed.data.employmentStatus,
-          workLocation: parsed.data.workLocation,
-        })
-        .returning({ id: employees.id });
-
-      return createdEmployee;
-    });
-
-    await assignDefaultAttendancePolicy(created.id, parsed.data.joiningDate);
-    await ensureLeaveBalancesForEmployee(created.id);
-
-    await writeAuditLog({
+    const created = await createEmployeeRecord({
       actorId: actor.id,
-      action: "employee.created",
-      entityType: "employee",
-      entityId: created.id,
-      afterData: {
-        employeeCode,
-        workEmail: parsed.data.workEmail,
-        employmentStatus: parsed.data.employmentStatus,
-      },
+      data: parsed.data,
     });
 
     revalidatePeople(created.id);
-    return ok({ id: created.id, temporaryPassword });
+    return ok({ id: created.id, temporaryPassword: created.temporaryPassword });
   } catch (error) {
     return fail(error instanceof Error ? error.message : "Unable to create employee.");
   }
@@ -223,10 +112,23 @@ export async function updateEmployeeAction(
     if (managerError) {
       return fail(managerError);
     }
+    if (parsed.data.secondaryManagerId === employeeId) {
+      return fail("An employee cannot be their own secondary manager.");
+    }
+    if (
+      parsed.data.secondaryManagerId &&
+      parsed.data.secondaryManagerId === parsed.data.managerId
+    ) {
+      return fail("Secondary manager must be different from the reporting manager.");
+    }
 
     const employeeCode =
       parsed.data.employeeCode || current.employeeCode;
     const loginAllowed = isLoginAllowedStatus(parsed.data.employmentStatus);
+    const [lifecycleLabels, effectiveDate] = await Promise.all([
+      loadLifecycleLabels(),
+      organizationEffectiveDate(),
+    ]);
 
     await db.transaction(async (tx) => {
       if (parsed.data.workEmail !== current.workEmail) {
@@ -262,13 +164,45 @@ export async function updateEmployeeAction(
           departmentId: parsed.data.departmentId,
           designationId: parsed.data.designationId,
           managerId: parsed.data.managerId,
+          secondaryManagerId: parsed.data.secondaryManagerId,
           joiningDate: parsed.data.joiningDate,
+          confirmationDate: parsed.data.confirmationDate,
+          probationEndDate: parsed.data.probationEndDate,
           employmentType: parsed.data.employmentType,
           employmentStatus: parsed.data.employmentStatus,
           workLocation: parsed.data.workLocation,
+          legalEntityId: parsed.data.legalEntityId,
+          officeId: parsed.data.officeId,
+          businessUnitId: parsed.data.businessUnitId,
+          costCenterId: parsed.data.costCenterId,
+          jobGradeId: parsed.data.jobGradeId,
+          jobLevelId: parsed.data.jobLevelId,
           updatedAt: new Date(),
         })
         .where(eq(employees.id, employeeId));
+
+      await writeEmploymentHistory(tx, {
+        employeeId,
+        actorId: actor.id,
+        effectiveDate,
+        changes: [
+          ...detectLifecycleChanges({
+            previous: current,
+            next: parsed.data,
+            labels: lifecycleLabels,
+          }),
+          ...(parsed.data.confirmationDate &&
+          parsed.data.confirmationDate !== current.confirmationDate
+            ? [
+                {
+                  eventType: "CONFIRMATION" as const,
+                  fromValue: current.confirmationDate,
+                  toValue: parsed.data.confirmationDate,
+                },
+              ]
+            : []),
+        ],
+      });
 
       await tx
         .update(user)
@@ -352,44 +286,11 @@ export async function setEmployeeStatusAction(
 ): Promise<ActionResult<{ id: string }>> {
   try {
     const actor = await requirePermission("employees.manage");
-    const current = await getEmployeeRecord(employeeId);
-    if (!current) {
-      return fail("Employee not found.");
-    }
-
-    const loginAllowed = isLoginAllowedStatus(status);
-
-    await db.transaction(async (tx) => {
-      await tx
-        .update(employees)
-        .set({
-          employmentStatus: status,
-          updatedAt: new Date(),
-        })
-        .where(eq(employees.id, employeeId));
-
-      await tx
-        .update(user)
-        .set({
-          status: loginAllowed ? "ACTIVE" : "INACTIVE",
-          updatedAt: new Date(),
-        })
-        .where(eq(user.id, current.userId));
-
-      if (!loginAllowed) {
-        await tx.delete(session).where(eq(session.userId, current.userId));
-      }
-    });
-
-    await writeAuditLog({
+    await applyEmploymentStatusChange({
       actorId: actor.id,
-      action: loginAllowed ? "employee.activated" : "employee.deactivated",
-      entityType: "employee",
-      entityId: employeeId,
-      beforeData: { employmentStatus: current.employmentStatus },
-      afterData: { employmentStatus: status },
+      employeeId,
+      status,
     });
-
     revalidatePeople(employeeId);
     return ok({ id: employeeId });
   } catch (error) {

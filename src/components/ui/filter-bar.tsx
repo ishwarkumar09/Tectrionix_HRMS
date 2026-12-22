@@ -1,6 +1,6 @@
 export function FilterBar({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 sm:flex-row sm:items-center">
+    <div className="flex flex-wrap items-center gap-2">
       {children}
     </div>
   );

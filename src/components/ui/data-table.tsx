@@ -1,9 +1,14 @@
-import { EmptyState } from "@/components/ui/empty-state";
+import { InteractiveDataTable } from "@/components/ui/interactive-data-table";
 
 type Column<T> = {
   key: string;
   header: string;
   render: (row: T) => React.ReactNode;
+  hideable?: boolean;
+  sortable?: boolean;
+  align?: "left" | "right";
+  searchValue?: (row: T) => string;
+  sortValue?: (row: T) => string | number | null;
 };
 
 type DataTableProps<T> = {
@@ -11,7 +16,19 @@ type DataTableProps<T> = {
   rows: T[];
   emptyTitle: string;
   emptyDescription: string;
+  emptyAction?: React.ReactNode;
   getRowKey: (row: T) => string;
+  tableId?: string;
+  searchPlaceholder?: string;
+  enableSearch?: boolean;
+  serverPagination?: {
+    page: number;
+    totalPages: number;
+    total: number;
+    pageSize: number;
+    previousHref?: string;
+    nextHref?: string;
+  };
 };
 
 export function DataTable<T>({
@@ -19,36 +36,40 @@ export function DataTable<T>({
   rows,
   emptyTitle,
   emptyDescription,
+  emptyAction,
   getRowKey,
+  tableId = "default-table",
+  searchPlaceholder,
+  enableSearch = true,
+  serverPagination,
 }: DataTableProps<T>) {
-  if (rows.length === 0) {
-    return <EmptyState title={emptyTitle} description={emptyDescription} />;
-  }
-
   return (
-    <div className="overflow-x-auto rounded-2xl border border-border bg-card">
-      <table className="min-w-full text-left text-sm">
-        <thead className="border-b border-border text-muted">
-          <tr>
-            {columns.map((column) => (
-              <th key={column.key} className="px-4 py-3 font-medium">
-                {column.header}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={getRowKey(row)} className="border-b border-border last:border-0">
-              {columns.map((column) => (
-                <td key={column.key} className="px-4 py-3 text-foreground">
-                  {column.render(row)}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <InteractiveDataTable
+      tableId={tableId}
+      columns={columns.map((column) => ({
+        key: column.key,
+        header: column.header,
+        hideable: column.hideable,
+        sortable: column.sortable,
+        align: column.align,
+      }))}
+      rows={rows.map((row) => ({
+        id: getRowKey(row),
+        cells: Object.fromEntries(columns.map((column) => [column.key, column.render(row)])),
+        searchText: columns
+          .map((column) => column.searchValue?.(row) ?? "")
+          .join(" "),
+        sortValues: Object.fromEntries(
+          columns.map((column) => [column.key, column.sortValue?.(row) ?? column.searchValue?.(row) ?? ""]),
+        ),
+      }))}
+      emptyTitle={emptyTitle}
+      emptyDescription={emptyDescription}
+      emptyAction={emptyAction}
+      searchPlaceholder={searchPlaceholder}
+      enableSearch={enableSearch}
+      clientPagination={!serverPagination}
+      serverPagination={serverPagination}
+    />
   );
 }

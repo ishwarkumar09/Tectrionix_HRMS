@@ -4,18 +4,17 @@ import { eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { issueComments, issues, projects } from "@/db/schema";
+import { getProjectHierarchySnapshot } from "@/db/queries/issue-hierarchy";
 import {
   getIssueById,
   getProjectById,
   getProjectMembership,
   getWorkflowStatusById,
-  listProjectIssueParents,
   listWorkflowStatuses,
   writeActivityLog,
 } from "@/db/queries/projects";
 import { fail, ok, type ActionResult } from "@/lib/action-result";
 import { writeAuditLog } from "@/lib/audit";
-import { wouldCreateIssueCycle } from "@/lib/issue-hierarchy";
 import { requireAuth } from "@/lib/permissions";
 import {
   canAssignIssue,
@@ -26,8 +25,25 @@ import {
 } from "@/lib/project-access";
 import { formatIssueKey, nextIssueRank } from "@/lib/project-constants";
 import {
+  notifyIssueAssigned,
+  notifyIssueCommented,
+  notifyIssueStatusChanged,
+} from "@/services/notifications/events";
+import {
+  IncompleteDescendantsError,
+  HierarchyError,
+  applyParentAndSprint,
+  assertParentCompletionAllowed,
+  assertValidParentLink,
+  inheritedSprintId,
+  withProjectIssueLock,
+} from "@/services/issues/hierarchy";
+import {
+  issueAssigneeSchema,
   issueBlockerSchema,
   issueCommentSchema,
+  issueLinkSchema,
+  issueStatusSchema,
   issueUpdateSchema,
   issueWriteSchema,
 } from "@/lib/validators/projects";
@@ -35,30 +51,34 @@ import {
 function revalidateIssue(projectId: string) {
   revalidatePath("/projects");
   revalidatePath(`/projects/${projectId}`);
+  revalidatePath(`/projects/${projectId}/board`);
+  revalidatePath(`/projects/${projectId}/standup`);
+  revalidatePath(`/projects/${projectId}/backlog`);
   revalidatePath("/my-work");
   revalidatePath("/");
 }
 
-async function assertParent(
-  projectId: string,
-  issueId: string | null,
-  parentId: string | undefined,
-) {
-  if (!parentId) {
-    return null;
+function hierarchyFailure(error: unknown, fallback: string): ActionResult<never> {
+  if (error instanceof IncompleteDescendantsError) {
+    return fail(error.message, {
+      code: "INCOMPLETE_DESCENDANTS",
+      incompleteDescendants: error.incompleteDescendants,
+    });
   }
-  const parent = await getIssueById(parentId);
-  if (!parent || parent.projectId !== projectId) {
-    throw new Error("Parent issue must belong to the same project.");
+  if (error instanceof HierarchyError) {
+    return fail(error.message);
   }
-  if (issueId) {
-    const rows = await listProjectIssueParents(projectId);
-    const parentById = new Map(rows.map((row) => [row.id, row.parentId]));
-    if (wouldCreateIssueCycle(issueId, parentId, parentById)) {
-      throw new Error("That parent would create a circular hierarchy.");
-    }
+  return fail(error instanceof Error ? error.message : fallback);
+}
+
+async function loadIssueActor(issueId: string) {
+  const actor = await requireAuth();
+  const issue = await getIssueById(issueId);
+  if (!issue) {
+    throw new Error("Issue not found.");
   }
-  return parent;
+  const membership = await getProjectMembership(issue.projectId, actor.id);
+  return { actor, issue, role: membership?.role ?? null };
 }
 
 export async function createIssueAction(
@@ -101,9 +121,18 @@ export async function createIssueAction(
     if (!status || status.projectId !== project.id) {
       return fail("Choose a workflow status from this project.");
     }
-    await assertParent(project.id, null, parsed.data.parentId);
 
-    const created = await db.transaction(async (tx) => {
+    const created = await withProjectIssueLock(project.id, async (tx, locked) => {
+      const parent = assertValidParentLink({
+        issueId: null,
+        parentId: parsed.data.parentId,
+        projectId: project.id,
+        locked,
+      });
+      const parentSprint = parent
+        ? locked.find((row) => row.id === parent.id)?.sprintId ?? null
+        : null;
+
       const [updated] = await tx
         .update(projects)
         .set({
@@ -127,6 +156,10 @@ export async function createIssueAction(
           priority: parsed.data.priority,
           statusId: status.id,
           parentId: parsed.data.parentId ?? null,
+          sprintId: inheritedSprintId(
+            parent ? { sprintId: parentSprint } : null,
+            null,
+          ),
           assigneeId: parsed.data.assigneeId ?? null,
           reporterId: actor.id,
           storyPoints: parsed.data.storyPoints,
@@ -135,28 +168,49 @@ export async function createIssueAction(
           rankOrder: nextIssueRank(),
         })
         .returning({ id: issues.id, issueKey: issues.issueKey });
-      return issue;
+      return { issue, parent };
     });
 
     await writeActivityLog({
-      issueId: created.id,
+      issueId: created.issue.id,
       actorId: actor.id,
       entityType: "issue",
-      entityId: created.id,
-      action: "issue.created",
-      meta: { issueKey: created.issueKey, title: parsed.data.title },
+      entityId: created.issue.id,
+      action: created.parent ? "issue.child_created" : "issue.created",
+      meta: {
+        issueKey: created.issue.issueKey,
+        title: parsed.data.title,
+        parentId: parsed.data.parentId ?? null,
+      },
     });
+    if (created.parent) {
+      await writeActivityLog({
+        issueId: created.parent.id,
+        actorId: actor.id,
+        entityType: "issue",
+        entityId: created.parent.id,
+        action: "issue.child_created",
+        meta: { childId: created.issue.id, childKey: created.issue.issueKey },
+      });
+    }
     await writeAuditLog({
       actorId: actor.id,
-      action: "issue.created",
+      action: created.parent ? "issue.child_created" : "issue.created",
       entityType: "issue",
-      entityId: created.id,
-      afterData: { ...parsed.data, issueKey: created.issueKey },
+      entityId: created.issue.id,
+      afterData: { ...parsed.data, issueKey: created.issue.issueKey },
+    });
+    await notifyIssueAssigned({
+      actorId: actor.id,
+      issueId: created.issue.id,
+      issueKey: created.issue.issueKey,
+      title: parsed.data.title,
+      assigneeId: parsed.data.assigneeId ?? null,
     });
     revalidateIssue(project.id);
-    return ok(created);
+    return ok(created.issue);
   } catch (error) {
-    return fail(error instanceof Error ? error.message : "Unable to create issue.");
+    return hierarchyFailure(error, "Unable to create issue.");
   }
 }
 
@@ -178,6 +232,8 @@ export async function updateIssueAction(
       storyPoints: formData.get("storyPoints") ?? "",
       estimateMinutes: formData.get("estimateMinutes") ?? "",
       dueDate: formData.get("dueDate") ?? "",
+      acknowledgeIncompleteDescendants:
+        formData.get("acknowledgeIncompleteDescendants") ?? "",
     });
     if (!parsed.success) {
       return fail(parsed.error.issues[0]?.message ?? "Invalid issue.");
@@ -201,23 +257,295 @@ export async function updateIssueAction(
     if (!status || status.projectId !== issue.projectId) {
       return fail("Choose a workflow status from this project.");
     }
-    await assertParent(issue.projectId, issue.id, parsed.data.parentId);
+    const currentStatus = await getWorkflowStatusById(issue.statusId);
+    if (!currentStatus) {
+      return fail("Current workflow status was not found.");
+    }
+
+    const snapshot = await getProjectHierarchySnapshot(issue.projectId);
+    assertParentCompletionAllowed({
+      issueId: issue.id,
+      nextCategory: status.category,
+      currentCategory: currentStatus.category,
+      acknowledged: parsed.data.acknowledgeIncompleteDescendants,
+      rows: snapshot.rows,
+    });
+
+    const nextParentId = parsed.data.parentId ?? null;
+    const parentChanged = nextParentId !== issue.parentId;
+    if (parentChanged && !canUpdateIssue(actor, membership?.role ?? null, issue)) {
+      return fail("You do not have permission to update this issue.");
+    }
+
+    const result = await withProjectIssueLock(issue.projectId, async (tx, locked) => {
+      const parent = assertValidParentLink({
+        issueId: issue.id,
+        parentId: nextParentId ?? undefined,
+        projectId: issue.projectId,
+        locked,
+      });
+      const nextSprintId = parent
+        ? locked.find((row) => row.id === parent.id)?.sprintId ?? null
+        : issue.sprintId;
+
+      await tx
+        .update(issues)
+        .set({
+          title: parsed.data.title,
+          description: parsed.data.description,
+          type: parsed.data.type,
+          priority: parsed.data.priority,
+          statusId: parsed.data.statusId,
+          parentId: nextParentId,
+          assigneeId: parsed.data.assigneeId ?? null,
+          storyPoints: parsed.data.storyPoints,
+          estimateMinutes: parsed.data.estimateMinutes,
+          dueDate: parsed.data.dueDate,
+          sprintId: parentChanged ? nextSprintId : issue.sprintId,
+          updatedAt: new Date(),
+        })
+        .where(eq(issues.id, issue.id));
+
+      let descendantIds: string[] = [];
+      if (parentChanged) {
+        descendantIds = await applyParentAndSprint({
+          tx,
+          issueId: issue.id,
+          parentId: nextParentId,
+          sprintId: parent ? nextSprintId : issue.sprintId,
+          locked,
+        });
+      }
+      return { descendantIds, nextSprintId };
+    });
+
+    await writeActivityLog({
+      issueId: issue.id,
+      actorId: actor.id,
+      entityType: "issue",
+      entityId: issue.id,
+      action: parentChanged ? "issue.parent_changed" : "issue.updated",
+      meta: {
+        title: parsed.data.title,
+        statusId: parsed.data.statusId,
+        fromParentId: issue.parentId,
+        toParentId: nextParentId,
+        descendantCount: result.descendantIds.length,
+      },
+    });
+    if (
+      status.category === "DONE" &&
+      currentStatus.category !== "DONE" &&
+      parsed.data.acknowledgeIncompleteDescendants
+    ) {
+      const progress = snapshot.progressById.get(issue.id);
+      if (progress && progress.incompleteDescendants > 0) {
+        await writeActivityLog({
+          issueId: issue.id,
+          actorId: actor.id,
+          entityType: "issue",
+          entityId: issue.id,
+          action: "issue.completed_with_open_descendants",
+          meta: { incompleteDescendants: progress.incompleteDescendants },
+        });
+      }
+    }
+    await writeAuditLog({
+      actorId: actor.id,
+      action: parentChanged ? "issue.parent_changed" : "issue.updated",
+      entityType: "issue",
+      entityId: issue.id,
+      beforeData: {
+        title: issue.title,
+        statusId: issue.statusId,
+        parentId: issue.parentId,
+        assigneeId: issue.assigneeId,
+      },
+      afterData: {
+        title: parsed.data.title,
+        statusId: parsed.data.statusId,
+        parentId: nextParentId,
+        assigneeId: parsed.data.assigneeId ?? null,
+      },
+    });
+    if ((parsed.data.assigneeId ?? null) !== issue.assigneeId) {
+      await notifyIssueAssigned({
+        actorId: actor.id,
+        issueId: issue.id,
+        issueKey: issue.issueKey,
+        title: parsed.data.title,
+        assigneeId: parsed.data.assigneeId ?? null,
+      });
+    }
+    await notifyIssueStatusChanged({
+      actorId: actor.id,
+      issueId: issue.id,
+      issueKey: issue.issueKey,
+      title: parsed.data.title,
+      assigneeId: parsed.data.assigneeId ?? issue.assigneeId,
+      reporterId: issue.reporterId,
+      fromStatusId: issue.statusId,
+      toStatusId: parsed.data.statusId,
+      toStatusName: status.name,
+    });
+    revalidateIssue(issue.projectId);
+    return ok({ id: issue.id });
+  } catch (error) {
+    return hierarchyFailure(error, "Unable to update issue.");
+  }
+}
+
+export async function linkIssueToParentAction(input: {
+  parentId: string;
+  issueId: string;
+}): Promise<ActionResult<{ id: string }>> {
+  try {
+    const parsed = issueLinkSchema.safeParse(input);
+    if (!parsed.success) {
+      return fail(parsed.error.issues[0]?.message ?? "Invalid link.");
+    }
+    const { actor, issue, role } = await loadIssueActor(parsed.data.issueId);
+    if (!canUpdateIssue(actor, role, issue)) {
+      return fail("You do not have permission to update this issue.");
+    }
+    const parent = await getIssueById(parsed.data.parentId);
+    if (!parent || parent.projectId !== issue.projectId) {
+      return fail("Parent issue must belong to the same project.");
+    }
+
+    const descendantIds = await withProjectIssueLock(issue.projectId, async (tx, locked) => {
+      assertValidParentLink({
+        issueId: issue.id,
+        parentId: parent.id,
+        projectId: issue.projectId,
+        locked,
+      });
+      const lockedParent = locked.find((row) => row.id === parent.id);
+      return applyParentAndSprint({
+        tx,
+        issueId: issue.id,
+        parentId: parent.id,
+        sprintId: lockedParent?.sprintId ?? null,
+        locked,
+      });
+    });
+
+    await writeActivityLog({
+      issueId: issue.id,
+      actorId: actor.id,
+      entityType: "issue",
+      entityId: issue.id,
+      action: "issue.linked",
+      meta: { parentId: parent.id, parentKey: parent.issueKey, descendantCount: descendantIds.length },
+    });
+    await writeActivityLog({
+      issueId: parent.id,
+      actorId: actor.id,
+      entityType: "issue",
+      entityId: parent.id,
+      action: "issue.child_linked",
+      meta: { childId: issue.id, childKey: issue.issueKey },
+    });
+    await writeAuditLog({
+      actorId: actor.id,
+      action: "issue.linked",
+      entityType: "issue",
+      entityId: issue.id,
+      beforeData: { parentId: issue.parentId, sprintId: issue.sprintId },
+      afterData: { parentId: parent.id, descendantCount: descendantIds.length },
+    });
+    revalidateIssue(issue.projectId);
+    return ok({ id: issue.id });
+  } catch (error) {
+    return hierarchyFailure(error, "Unable to link issue.");
+  }
+}
+
+export async function unlinkIssueFromParentAction(
+  issueId: string,
+): Promise<ActionResult<{ id: string }>> {
+  try {
+    const { actor, issue, role } = await loadIssueActor(issueId);
+    if (!canUpdateIssue(actor, role, issue)) {
+      return fail("You do not have permission to update this issue.");
+    }
+    if (!issue.parentId) {
+      return fail("This issue is not linked to a parent.");
+    }
+    const parentId = issue.parentId;
+
+    await withProjectIssueLock(issue.projectId, async (tx) => {
+      await tx
+        .update(issues)
+        .set({ parentId: null, updatedAt: new Date() })
+        .where(eq(issues.id, issue.id));
+    });
+
+    await writeActivityLog({
+      issueId: issue.id,
+      actorId: actor.id,
+      entityType: "issue",
+      entityId: issue.id,
+      action: "issue.unlinked",
+      meta: { fromParentId: parentId },
+    });
+    await writeActivityLog({
+      issueId: parentId,
+      actorId: actor.id,
+      entityType: "issue",
+      entityId: parentId,
+      action: "issue.child_unlinked",
+      meta: { childId: issue.id, childKey: issue.issueKey },
+    });
+    await writeAuditLog({
+      actorId: actor.id,
+      action: "issue.unlinked",
+      entityType: "issue",
+      entityId: issue.id,
+      beforeData: { parentId },
+      afterData: { parentId: null },
+    });
+    revalidateIssue(issue.projectId);
+    return ok({ id: issue.id });
+  } catch (error) {
+    return hierarchyFailure(error, "Unable to unlink issue.");
+  }
+}
+
+export async function setIssueStatusAction(input: {
+  issueId: string;
+  statusId: string;
+  acknowledgeIncompleteDescendants?: boolean;
+}): Promise<ActionResult<{ id: string }>> {
+  try {
+    const parsed = issueStatusSchema.safeParse(input);
+    if (!parsed.success) {
+      return fail(parsed.error.issues[0]?.message ?? "Invalid status update.");
+    }
+    const { actor, issue, role } = await loadIssueActor(parsed.data.issueId);
+    if (!canUpdateIssue(actor, role, issue)) {
+      return fail("You do not have permission to update this issue.");
+    }
+    const status = await getWorkflowStatusById(parsed.data.statusId);
+    if (!status || status.projectId !== issue.projectId) {
+      return fail("Choose a workflow status from this project.");
+    }
+    const currentStatus = await getWorkflowStatusById(issue.statusId);
+    if (!currentStatus) {
+      return fail("Current workflow status was not found.");
+    }
+    const snapshot = await getProjectHierarchySnapshot(issue.projectId);
+    assertParentCompletionAllowed({
+      issueId: issue.id,
+      nextCategory: status.category,
+      currentCategory: currentStatus.category,
+      acknowledged: parsed.data.acknowledgeIncompleteDescendants,
+      rows: snapshot.rows,
+    });
 
     await db
       .update(issues)
-      .set({
-        title: parsed.data.title,
-        description: parsed.data.description,
-        type: parsed.data.type,
-        priority: parsed.data.priority,
-        statusId: parsed.data.statusId,
-        parentId: parsed.data.parentId ?? null,
-        assigneeId: parsed.data.assigneeId ?? null,
-        storyPoints: parsed.data.storyPoints,
-        estimateMinutes: parsed.data.estimateMinutes,
-        dueDate: parsed.data.dueDate,
-        updatedAt: new Date(),
-      })
+      .set({ statusId: status.id, updatedAt: new Date() })
       .where(eq(issues.id, issue.id));
 
     await writeActivityLog({
@@ -225,13 +553,97 @@ export async function updateIssueAction(
       actorId: actor.id,
       entityType: "issue",
       entityId: issue.id,
-      action: "issue.updated",
-      meta: { title: parsed.data.title, statusId: parsed.data.statusId },
+      action: "issue.status_changed",
+      meta: { fromStatusId: issue.statusId, toStatusId: status.id },
+    });
+    if (
+      status.category === "DONE" &&
+      currentStatus.category !== "DONE" &&
+      parsed.data.acknowledgeIncompleteDescendants
+    ) {
+      const progress = snapshot.progressById.get(issue.id);
+      if (progress && progress.incompleteDescendants > 0) {
+        await writeActivityLog({
+          issueId: issue.id,
+          actorId: actor.id,
+          entityType: "issue",
+          entityId: issue.id,
+          action: "issue.completed_with_open_descendants",
+          meta: { incompleteDescendants: progress.incompleteDescendants },
+        });
+      }
+    }
+    await writeAuditLog({
+      actorId: actor.id,
+      action: "issue.status_changed",
+      entityType: "issue",
+      entityId: issue.id,
+      beforeData: { statusId: issue.statusId },
+      afterData: { statusId: status.id },
+    });
+    await notifyIssueStatusChanged({
+      actorId: actor.id,
+      issueId: issue.id,
+      issueKey: issue.issueKey,
+      title: issue.title,
+      assigneeId: issue.assigneeId,
+      reporterId: issue.reporterId,
+      fromStatusId: issue.statusId,
+      toStatusId: status.id,
+      toStatusName: status.name,
     });
     revalidateIssue(issue.projectId);
     return ok({ id: issue.id });
   } catch (error) {
-    return fail(error instanceof Error ? error.message : "Unable to update issue.");
+    return hierarchyFailure(error, "Unable to update status.");
+  }
+}
+
+export async function setIssueAssigneeAction(input: {
+  issueId: string;
+  assigneeId: string;
+}): Promise<ActionResult<{ id: string }>> {
+  try {
+    const parsed = issueAssigneeSchema.safeParse(input);
+    if (!parsed.success) {
+      return fail(parsed.error.issues[0]?.message ?? "Invalid assignment.");
+    }
+    const { actor, issue, role } = await loadIssueActor(parsed.data.issueId);
+    if (!canAssignIssue(actor, role)) {
+      return fail("You do not have permission to assign issues.");
+    }
+    const nextAssigneeId = parsed.data.assigneeId ?? null;
+    await db
+      .update(issues)
+      .set({ assigneeId: nextAssigneeId, updatedAt: new Date() })
+      .where(eq(issues.id, issue.id));
+    await writeActivityLog({
+      issueId: issue.id,
+      actorId: actor.id,
+      entityType: "issue",
+      entityId: issue.id,
+      action: "issue.assigned",
+      meta: { fromAssigneeId: issue.assigneeId, toAssigneeId: nextAssigneeId },
+    });
+    await writeAuditLog({
+      actorId: actor.id,
+      action: "issue.assigned",
+      entityType: "issue",
+      entityId: issue.id,
+      beforeData: { assigneeId: issue.assigneeId },
+      afterData: { assigneeId: nextAssigneeId },
+    });
+    await notifyIssueAssigned({
+      actorId: actor.id,
+      issueId: issue.id,
+      issueKey: issue.issueKey,
+      title: issue.title,
+      assigneeId: nextAssigneeId,
+    });
+    revalidateIssue(issue.projectId);
+    return ok({ id: issue.id });
+  } catch (error) {
+    return hierarchyFailure(error, "Unable to assign issue.");
   }
 }
 
@@ -248,22 +660,37 @@ export async function deleteIssueAction(
     if (!canDeleteIssue(actor, membership?.role ?? null)) {
       return fail("You do not have permission to delete this issue.");
     }
-    const children = await listProjectIssueParents(issue.projectId);
-    if (children.some((row) => row.parentId === issue.id)) {
-      return fail("Remove or reassign subtasks before deleting this issue.");
+
+    await withProjectIssueLock(issue.projectId, async (tx, locked) => {
+      if (locked.some((row) => row.parentId === issue.id)) {
+        throw new HierarchyError(
+          "Unlink, reassign, or delete child issues before deleting this issue.",
+        );
+      }
+      await tx.delete(issues).where(eq(issues.id, issue.id));
+    });
+
+    if (issue.parentId) {
+      await writeActivityLog({
+        issueId: issue.parentId,
+        actorId: actor.id,
+        entityType: "issue",
+        entityId: issue.parentId,
+        action: "issue.child_deleted",
+        meta: { childKey: issue.issueKey, childTitle: issue.title },
+      });
     }
-    await db.delete(issues).where(eq(issues.id, issue.id));
     await writeAuditLog({
       actorId: actor.id,
       action: "issue.deleted",
       entityType: "issue",
       entityId: issue.id,
-      beforeData: { issueKey: issue.issueKey, title: issue.title },
+      beforeData: { issueKey: issue.issueKey, title: issue.title, parentId: issue.parentId },
     });
     revalidateIssue(issue.projectId);
     return ok({ id: issue.id });
   } catch (error) {
-    return fail(error instanceof Error ? error.message : "Unable to delete issue.");
+    return hierarchyFailure(error, "Unable to delete issue.");
   }
 }
 
@@ -301,6 +728,17 @@ export async function addIssueCommentAction(
       entityType: "issue",
       entityId: issue.id,
       action: "issue.commented",
+    });
+    await notifyIssueCommented({
+      actorId: actor.id,
+      actorName: actor.name,
+      commentId: created.id,
+      issueId: issue.id,
+      issueKey: issue.issueKey,
+      title: issue.title,
+      assigneeId: issue.assigneeId,
+      reporterId: issue.reporterId,
+      body: parsed.data.body,
     });
     revalidateIssue(issue.projectId);
     return ok({ id: created.id });

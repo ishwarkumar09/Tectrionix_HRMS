@@ -14,9 +14,14 @@ import {
   earlyLeaveByMinutes,
   lateByMinutes,
   netWorkedMinutes,
+  overtimeMinutes,
   resolveAttendanceStatus,
   sessionMinutes,
 } from "@/lib/attendance-calculations";
+import {
+  applyShiftToPolicy,
+  resolveEmployeeShift,
+} from "@/services/shifts/resolve";
 
 type Queryable = Pick<typeof db, "select" | "update">;
 
@@ -35,13 +40,15 @@ export async function recomputeAttendanceRecord(
     throw new Error("Attendance record not found.");
   }
 
-  const policy = await getAttendancePolicyForEmployee(
+  const assignedPolicy = await getAttendancePolicyForEmployee(
     record.employeeId,
     record.workDate,
   );
-  if (!policy) {
+  if (!assignedPolicy) {
     throw new Error("No attendance policy is assigned.");
   }
+  const shift = await resolveEmployeeShift(record.employeeId, record.workDate);
+  const policy = applyShiftToPolicy(assignedPolicy, shift);
 
   const sessions = await executor
     .select()
@@ -101,6 +108,14 @@ export async function recomputeAttendanceRecord(
     halfDayThresholdMinutes: policy.halfDayThresholdMinutes,
     checkedOut: Boolean(lastCheckOutAt) && !openSession,
   });
+  const overtime = overtimeMinutes({
+    totalWorkedMinutes,
+    requiredWorkMinutes: policy.requiredWorkMinutes,
+    overtimeEnabled: assignedPolicy.overtimeEnabled,
+    overtimeAfterMinutes: assignedPolicy.overtimeAfterMinutes,
+    minOvertimeMinutes: assignedPolicy.minOvertimeMinutes,
+    overtimeEligible: shift?.overtimeEligible ?? true,
+  });
 
   await executor
     .update(attendanceRecords)
@@ -111,6 +126,8 @@ export async function recomputeAttendanceRecord(
       totalBreakMinutes,
       lateByMinutes: lateMinutes,
       earlyLeaveByMinutes: earlyMinutes,
+      overtimeMinutes: overtime,
+      shiftId: shift?.id ?? record.shiftId,
       status,
       updatedAt: now,
     })

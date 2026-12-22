@@ -1,6 +1,6 @@
 import { BREAK_TYPE_LABELS } from "@/lib/attendance-break-policy";
 import { sessionMinutes } from "@/lib/attendance-calculations";
-import { formatMinutes } from "@/lib/attendance-dates";
+import { formatDurationMinutes } from "@/lib/format";
 import { formatInOrganizationTimezone } from "@/lib/organization-format";
 import type { AttendanceBreakType } from "@/db/schema/attendance";
 
@@ -46,7 +46,7 @@ export function BreakHistory({
               : "Open"}
           </span>
           <span className="font-medium">
-            {formatMinutes(sessionMinutes(row.startAt, row.endAt))}
+            {formatDurationMinutes(sessionMinutes(row.startAt, row.endAt))}
           </span>
         </li>
       ))}

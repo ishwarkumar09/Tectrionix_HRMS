@@ -10,15 +10,18 @@ import {
   updateProjectAction,
   upsertProjectMemberAction,
 } from "@/actions/projects/projects";
+import { Button } from "@/components/ui/button";
+import { ConfirmButton } from "@/components/ui/confirm-button";
+import { Dialog } from "@/components/ui/dialog";
+import { Field, FormError, FormSuccess, Input, Select, Textarea } from "@/components/ui/field";
 import { PROJECT_ROLES, WORKFLOW_CATEGORIES } from "@/lib/project-constants";
-
-const fieldClass =
-  "w-full rounded-lg border border-input-border bg-input px-3 py-2 text-sm outline-none ring-foreground focus:ring-2";
+import { projectRoleLabel, workflowCategoryLabel } from "@/lib/status-labels";
 
 type UserOption = { userId: string; label: string };
 
 export function ProjectCreateForm({ users }: { users: UserOption[] }) {
   const router = useRouter();
+  const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
@@ -38,24 +41,50 @@ export function ProjectCreateForm({ users }: { users: UserOption[] }) {
   }
 
   return (
-    <form onSubmit={onSubmit} className="space-y-3 rounded-2xl border border-border bg-card p-5">
-      <h2 className="text-sm font-medium text-muted">Create project</h2>
-      <input name="name" required placeholder="Project name" className={fieldClass} />
-      <input name="key" required placeholder="Key, e.g. CORE" className={fieldClass} />
-      <textarea name="description" placeholder="Description" className={fieldClass} />
-      <select name="leadId" className={fieldClass} defaultValue="">
-        <option value="">Lead: you</option>
-        {users.map((user) => (
-          <option key={user.userId} value={user.userId}>
-            {user.label}
-          </option>
-        ))}
-      </select>
-      <button type="submit" disabled={pending} className="rounded-lg bg-primary px-4 py-2 text-sm text-primary-foreground">
-        {pending ? "Creating..." : "Create project"}
-      </button>
-      {error ? <p className="text-sm text-danger">{error}</p> : null}
-    </form>
+    <>
+      <Button onClick={() => setOpen(true)}>Create project</Button>
+      <Dialog
+        open={open}
+        title="Create project"
+        description="Add a project key, lead, and description."
+        onClose={() => {
+          if (!pending) {
+            setOpen(false);
+          }
+        }}
+      >
+        <form onSubmit={onSubmit} className="space-y-4">
+          <Field label="Project name" htmlFor="project-name" required>
+            <Input id="project-name" name="name" required />
+          </Field>
+          <Field label="Key" htmlFor="project-key" required hint="Short identifier, for example CORE.">
+            <Input id="project-key" name="key" required />
+          </Field>
+          <Field label="Description" htmlFor="project-description">
+            <Textarea id="project-description" name="description" />
+          </Field>
+          <Field label="Lead" htmlFor="project-lead">
+            <Select id="project-lead" name="leadId" defaultValue="">
+              <option value="">Lead: you</option>
+              {users.map((user) => (
+                <option key={user.userId} value={user.userId}>
+                  {user.label}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <FormError message={error} />
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" disabled={pending} onClick={() => setOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" loading={pending}>
+              {pending ? "Creating..." : "Create project"}
+            </Button>
+          </div>
+        </form>
+      </Dialog>
+    </>
   );
 }
 
@@ -69,60 +98,71 @@ export function ProjectSettingsForm({
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
     formData.set("projectId", project.id);
     setError(null);
+    setMessage(null);
     startTransition(async () => {
       const result = await updateProjectAction(formData);
       if (!result.success) {
         setError(result.error);
         return;
       }
+      setMessage("Project saved.");
       router.refresh();
     });
   }
 
   return (
-    <form onSubmit={onSubmit} className="space-y-3 rounded-2xl border border-border bg-card p-5">
-      <h2 className="text-sm font-medium text-muted">Project settings</h2>
-      <input name="name" required defaultValue={project.name} className={fieldClass} />
-      <input name="key" required defaultValue={project.key} className={fieldClass} />
-      <textarea name="description" defaultValue={project.description ?? ""} className={fieldClass} />
-      <select name="leadId" className={fieldClass} defaultValue={project.leadId ?? ""}>
-        <option value="">No lead</option>
-        {users.map((user) => (
-          <option key={user.userId} value={user.userId}>
-            {user.label}
-          </option>
-        ))}
-      </select>
+    <form onSubmit={onSubmit} className="space-y-4 rounded-2xl border border-border bg-card p-5">
+      <h2 className="text-sm font-medium text-foreground">Project settings</h2>
+      <Field label="Project name" htmlFor="settings-name" required>
+        <Input id="settings-name" name="name" required defaultValue={project.name} />
+      </Field>
+      <Field label="Key" htmlFor="settings-key" required>
+        <Input id="settings-key" name="key" required defaultValue={project.key} />
+      </Field>
+      <Field label="Description" htmlFor="settings-description">
+        <Textarea id="settings-description" name="description" defaultValue={project.description ?? ""} />
+      </Field>
+      <Field label="Lead" htmlFor="settings-lead">
+        <Select id="settings-lead" name="leadId" defaultValue={project.leadId ?? ""}>
+          <option value="">No lead</option>
+          {users.map((user) => (
+            <option key={user.userId} value={user.userId}>
+              {user.label}
+            </option>
+          ))}
+        </Select>
+      </Field>
       <div className="flex flex-wrap gap-2">
-        <button type="submit" disabled={pending} className="rounded-lg bg-primary px-4 py-2 text-sm text-primary-foreground">
+        <Button type="submit" loading={pending}>
           Save project
-        </button>
-        <button
-          type="button"
+        </Button>
+        <ConfirmButton
+          label="Archive project"
+          title="Archive this project?"
+          description="Archived projects leave the active list. Issue history is retained."
+          confirmLabel="Archive project"
+          destructive
           disabled={pending}
-          onClick={() => {
-            startTransition(async () => {
-              const result = await archiveProjectAction(project.id);
-              if (!result.success) {
-                setError(result.error);
-                return;
-              }
-              router.push("/projects");
-              router.refresh();
-            });
+          onConfirm={async () => {
+            const result = await archiveProjectAction(project.id);
+            if (!result.success) {
+              setError(result.error);
+              return;
+            }
+            router.push("/projects");
+            router.refresh();
           }}
-          className="rounded-lg border border-border px-4 py-2 text-sm"
-        >
-          Archive project
-        </button>
+        />
       </div>
-      {error ? <p className="text-sm text-danger">{error}</p> : null}
+      <FormError message={error} />
+      <FormSuccess message={message} />
     </form>
   );
 }
@@ -137,6 +177,7 @@ export function ProjectMemberForm({
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -144,6 +185,7 @@ export function ProjectMemberForm({
     const formData = new FormData(form);
     formData.set("projectId", projectId);
     setError(null);
+    setMessage(null);
     startTransition(async () => {
       const result = await upsertProjectMemberAction(formData);
       if (!result.success) {
@@ -151,32 +193,38 @@ export function ProjectMemberForm({
         return;
       }
       form.reset();
+      setMessage("Member saved.");
       router.refresh();
     });
   }
 
   return (
-    <form onSubmit={onSubmit} className="space-y-3 rounded-2xl border border-border bg-card p-5">
-      <h2 className="text-sm font-medium text-muted">Add or update member</h2>
-      <select name="userId" required className={fieldClass} defaultValue="">
-        <option value="">Select person</option>
-        {users.map((user) => (
-          <option key={user.userId} value={user.userId}>
-            {user.label}
-          </option>
-        ))}
-      </select>
-      <select name="role" className={fieldClass} defaultValue="MEMBER">
-        {PROJECT_ROLES.map((role) => (
-          <option key={role} value={role}>
-            {role}
-          </option>
-        ))}
-      </select>
-      <button type="submit" disabled={pending} className="rounded-lg bg-primary px-4 py-2 text-sm text-primary-foreground">
+    <form onSubmit={onSubmit} className="space-y-4 rounded-2xl border border-border bg-card p-5">
+      <h2 className="text-sm font-medium text-foreground">Add or update member</h2>
+      <Field label="Person" htmlFor="member-user" required>
+        <Select id="member-user" name="userId" required defaultValue="">
+          <option value="">Select person</option>
+          {users.map((user) => (
+            <option key={user.userId} value={user.userId}>
+              {user.label}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <Field label="Role" htmlFor="member-role">
+        <Select id="member-role" name="role" defaultValue="MEMBER">
+          {PROJECT_ROLES.map((role) => (
+            <option key={role} value={role}>
+              {projectRoleLabel(role)}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <Button type="submit" loading={pending}>
         Save member
-      </button>
-      {error ? <p className="text-sm text-danger">{error}</p> : null}
+      </Button>
+      <FormError message={error} />
+      <FormSuccess message={message} />
     </form>
   );
 }
@@ -189,21 +237,18 @@ export function RemoveMemberButton({
   userId: string;
 }) {
   const router = useRouter();
-  const [pending, startTransition] = useTransition();
   return (
-    <button
-      type="button"
-      disabled={pending}
-      onClick={() => {
-        startTransition(async () => {
-          await removeProjectMemberAction(projectId, userId);
-          router.refresh();
-        });
+    <ConfirmButton
+      label="Remove"
+      title="Remove this project member?"
+      description="They will lose access to this project's issues and board."
+      confirmLabel="Remove member"
+      destructive
+      onConfirm={async () => {
+        await removeProjectMemberAction(projectId, userId);
+        router.refresh();
       }}
-      className="text-sm underline"
-    >
-      Remove
-    </button>
+    />
   );
 }
 
@@ -211,6 +256,7 @@ export function WorkflowStatusForm({ projectId }: { projectId: string }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -218,6 +264,7 @@ export function WorkflowStatusForm({ projectId }: { projectId: string }) {
     const formData = new FormData(form);
     formData.set("projectId", projectId);
     setError(null);
+    setMessage(null);
     startTransition(async () => {
       const result = await createWorkflowStatusAction(formData);
       if (!result.success) {
@@ -225,26 +272,34 @@ export function WorkflowStatusForm({ projectId }: { projectId: string }) {
         return;
       }
       form.reset();
+      setMessage("Status added.");
       router.refresh();
     });
   }
 
   return (
-    <form onSubmit={onSubmit} className="space-y-3 rounded-2xl border border-border bg-card p-5">
-      <h2 className="text-sm font-medium text-muted">Add workflow status</h2>
-      <input name="name" required placeholder="Status name" className={fieldClass} />
-      <select name="category" className={fieldClass} defaultValue="TODO">
-        {WORKFLOW_CATEGORIES.map((category) => (
-          <option key={category} value={category}>
-            {category}
-          </option>
-        ))}
-      </select>
-      <input name="color" placeholder="Color" className={fieldClass} />
-      <button type="submit" disabled={pending} className="rounded-lg bg-primary px-4 py-2 text-sm text-primary-foreground">
+    <form onSubmit={onSubmit} className="space-y-4 rounded-2xl border border-border bg-card p-5">
+      <h2 className="text-sm font-medium text-foreground">Add workflow status</h2>
+      <Field label="Status name" htmlFor="status-name" required>
+        <Input id="status-name" name="name" required />
+      </Field>
+      <Field label="Category" htmlFor="status-category">
+        <Select id="status-category" name="category" defaultValue="TODO">
+          {WORKFLOW_CATEGORIES.map((category) => (
+            <option key={category} value={category}>
+              {workflowCategoryLabel(category)}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <Field label="Color" htmlFor="status-color" hint="Optional display color for this status.">
+        <Input id="status-color" name="color" />
+      </Field>
+      <Button type="submit" loading={pending}>
         Add status
-      </button>
-      {error ? <p className="text-sm text-danger">{error}</p> : null}
+      </Button>
+      <FormError message={error} />
+      <FormSuccess message={message} />
     </form>
   );
 }

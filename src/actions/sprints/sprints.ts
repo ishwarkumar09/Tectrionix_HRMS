@@ -12,6 +12,12 @@ import {
   listSprintIssues,
 } from "@/db/queries/sprints";
 import { fail, ok, type ActionResult } from "@/lib/action-result";
+import { buildChildrenByParent, collectDescendantIds } from "@/lib/issue-hierarchy";
+import {
+  HierarchyError,
+  syncIssueTreeSprint,
+  withProjectIssueLock,
+} from "@/services/issues/hierarchy";
 import { getLocalWorkDate } from "@/lib/attendance-dates";
 import { writeAuditLog } from "@/lib/audit";
 import { getOrganizationTimezone } from "@/lib/organization";
@@ -26,6 +32,7 @@ import {
   splitSprintIssues,
   sumStoryPoints,
 } from "@/lib/sprint-planning";
+import { notifySprintEvent } from "@/services/notifications/events";
 import {
   completeSprintSchema,
   moveIssueSprintSchema,
@@ -37,6 +44,8 @@ function revalidateSprints(projectId: string) {
   revalidatePath("/projects");
   revalidatePath(`/projects/${projectId}`);
   revalidatePath(`/projects/${projectId}/backlog`);
+  revalidatePath(`/projects/${projectId}/board`);
+  revalidatePath(`/projects/${projectId}/standup`);
   revalidatePath("/my-work");
   revalidatePath("/");
 }
@@ -226,21 +235,43 @@ export async function moveIssueToSprintAction(
     if (issue.sprintId === nextSprintId) {
       return ok({ id: issue.id });
     }
-    await db
-      .update(issues)
-      .set({ sprintId: nextSprintId, updatedAt: new Date() })
-      .where(eq(issues.id, issue.id));
+    if (issue.parentId) {
+      return fail("This issue inherits its parent sprint. Move the parent issue instead.");
+    }
+    const descendantIds = await withProjectIssueLock(project.id, async (tx, locked) => {
+      return syncIssueTreeSprint({
+        tx,
+        issueId: issue.id,
+        sprintId: nextSprintId,
+        locked,
+      });
+    });
     await writeActivityLog({
       issueId: issue.id,
       actorId: actor.id,
       entityType: "issue",
       entityId: issue.id,
       action: "issue.sprint_changed",
-      meta: { fromSprintId: issue.sprintId, toSprintId: nextSprintId },
+      meta: {
+        fromSprintId: issue.sprintId,
+        toSprintId: nextSprintId,
+        descendantCount: descendantIds.length,
+      },
+    });
+    await writeAuditLog({
+      actorId: actor.id,
+      action: "issue.sprint_changed",
+      entityType: "issue",
+      entityId: issue.id,
+      beforeData: { sprintId: issue.sprintId },
+      afterData: { sprintId: nextSprintId, descendantCount: descendantIds.length },
     });
     revalidateSprints(project.id);
     return ok({ id: issue.id });
   } catch (error) {
+    if (error instanceof HierarchyError) {
+      return fail(error.message);
+    }
     return fail(error instanceof Error ? error.message : "Unable to move issue.");
   }
 }
@@ -309,6 +340,13 @@ export async function startSprintAction(
       entityId: sprint.id,
       afterData: { committedPoints },
     });
+    await notifySprintEvent({
+      actorId: actor.id,
+      projectId: project.id,
+      sprintId: sprint.id,
+      sprintName: sprint.name,
+      type: "sprint.started",
+    });
     revalidateSprints(project.id);
     return ok({ id: sprint.id });
   } catch (error) {
@@ -354,6 +392,7 @@ export async function completeSprintAction(
       const sprintIssues = await tx
         .select({
           id: issues.id,
+          parentId: issues.parentId,
           issueKey: issues.issueKey,
           title: issues.title,
           storyPoints: issues.storyPoints,
@@ -378,16 +417,19 @@ export async function completeSprintAction(
         );
       }
 
-      if (unfinished.length > 0) {
+      const childrenByParent = buildChildrenByParent(sprintIssues);
+      const movingIds = new Set(unfinished.map((issue) => issue.id));
+      for (const issue of unfinished) {
+        for (const descendantId of collectDescendantIds(issue.id, childrenByParent)) {
+          movingIds.add(descendantId);
+        }
+      }
+
+      if (movingIds.size > 0) {
         await tx
           .update(issues)
           .set({ sprintId: destinationSprintId, updatedAt: new Date() })
-          .where(
-            inArray(
-              issues.id,
-              unfinished.map((issue) => issue.id),
-            ),
-          );
+          .where(inArray(issues.id, [...movingIds]));
       }
 
       await tx
@@ -401,7 +443,7 @@ export async function completeSprintAction(
         })
         .where(eq(sprints.id, sprint.id));
 
-      return unfinished.length;
+      return movingIds.size;
     });
 
     await writeActivityLog({
@@ -417,6 +459,13 @@ export async function completeSprintAction(
       entityType: "sprint",
       entityId: sprint.id,
       afterData: { destination: parsed.data.destination, moved },
+    });
+    await notifySprintEvent({
+      actorId: actor.id,
+      projectId: project.id,
+      sprintId: sprint.id,
+      sprintName: sprint.name,
+      type: "sprint.completed",
     });
     revalidateSprints(project.id);
     return ok({ id: sprint.id, moved });

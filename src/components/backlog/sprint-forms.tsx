@@ -8,9 +8,10 @@ import {
   startSprintAction,
   updateSprintAction,
 } from "@/actions/sprints/sprints";
-
-const fieldClass =
-  "w-full rounded-lg border border-input-border bg-input px-3 py-2 text-sm outline-none ring-foreground focus:ring-2";
+import { Button } from "@/components/ui/button";
+import { ConfirmButton } from "@/components/ui/confirm-button";
+import { Dialog } from "@/components/ui/dialog";
+import { Field, FormError, Input, Textarea } from "@/components/ui/field";
 
 type SprintFormValues = {
   id: string;
@@ -24,6 +25,7 @@ type SprintFormValues = {
 
 export function SprintCreateForm({ projectId }: { projectId: string }) {
   const router = useRouter();
+  const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
@@ -40,32 +42,50 @@ export function SprintCreateForm({ projectId }: { projectId: string }) {
         return;
       }
       form.reset();
+      setOpen(false);
       router.refresh();
     });
   }
 
   return (
-    <form onSubmit={onSubmit} className="space-y-3 rounded-2xl border border-border bg-card p-5">
-      <h2 className="text-sm font-medium text-muted">Create sprint</h2>
-      <input name="name" required placeholder="Sprint name" className={fieldClass} />
-      <textarea name="goal" placeholder="Goal" className={fieldClass} />
-      <div className="grid gap-3 sm:grid-cols-3">
-        <input name="startDate" type="date" className={fieldClass} />
-        <input name="endDate" type="date" className={fieldClass} />
-        <input
-          name="capacityPoints"
-          type="number"
-          min={0}
-          defaultValue={40}
-          placeholder="Capacity"
-          className={fieldClass}
-        />
-      </div>
-      <button type="submit" disabled={pending} className="rounded-lg bg-primary px-4 py-2 text-sm text-primary-foreground">
-        {pending ? "Creating..." : "Create sprint"}
-      </button>
-      {error ? <p className="text-sm text-danger">{error}</p> : null}
-    </form>
+    <>
+      <Button onClick={() => setOpen(true)}>Create sprint</Button>
+      <Dialog
+        open={open}
+        title="Create sprint"
+        description="Plan a sprint name, dates, and capacity."
+        onClose={() => setOpen(false)}
+      >
+        <form onSubmit={onSubmit} className="space-y-4">
+          <Field label="Sprint name" htmlFor="sprint-name" required>
+            <Input id="sprint-name" name="name" required />
+          </Field>
+          <Field label="Goal" htmlFor="sprint-goal">
+            <Textarea id="sprint-goal" name="goal" />
+          </Field>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Field label="Start date" htmlFor="sprint-start">
+              <Input id="sprint-start" name="startDate" type="date" />
+            </Field>
+            <Field label="End date" htmlFor="sprint-end">
+              <Input id="sprint-end" name="endDate" type="date" />
+            </Field>
+            <Field label="Capacity points" htmlFor="sprint-capacity">
+              <Input id="sprint-capacity" name="capacityPoints" type="number" min={0} defaultValue={40} />
+            </Field>
+          </div>
+          <FormError message={error} />
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" disabled={pending} onClick={() => setOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" loading={pending}>
+              {pending ? "Creating..." : "Create sprint"}
+            </Button>
+          </div>
+        </form>
+      </Dialog>
+    </>
   );
 }
 
@@ -97,24 +117,44 @@ export function SprintEditForm({
   }
 
   return (
-    <form onSubmit={onSubmit} className="mt-3 space-y-3">
-      <input name="name" required defaultValue={sprint.name} className={fieldClass} />
-      <textarea name="goal" defaultValue={sprint.goal ?? ""} className={fieldClass} />
-      <div className="grid gap-3 sm:grid-cols-3">
-        <input name="startDate" type="date" defaultValue={sprint.startDate ?? ""} className={fieldClass} />
-        <input name="endDate" type="date" defaultValue={sprint.endDate ?? ""} className={fieldClass} />
-        <input
-          name="capacityPoints"
-          type="number"
-          min={0}
-          defaultValue={sprint.capacityPoints}
-          className={fieldClass}
-        />
+    <form onSubmit={onSubmit} className="mt-3 space-y-4">
+      <Field label="Sprint name" htmlFor={`sprint-edit-name-${sprint.id}`} required>
+        <Input id={`sprint-edit-name-${sprint.id}`} name="name" required defaultValue={sprint.name} />
+      </Field>
+      <Field label="Goal" htmlFor={`sprint-edit-goal-${sprint.id}`}>
+        <Textarea id={`sprint-edit-goal-${sprint.id}`} name="goal" defaultValue={sprint.goal ?? ""} />
+      </Field>
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Field label="Start date" htmlFor={`sprint-edit-start-${sprint.id}`}>
+          <Input
+            id={`sprint-edit-start-${sprint.id}`}
+            name="startDate"
+            type="date"
+            defaultValue={sprint.startDate ?? ""}
+          />
+        </Field>
+        <Field label="End date" htmlFor={`sprint-edit-end-${sprint.id}`}>
+          <Input
+            id={`sprint-edit-end-${sprint.id}`}
+            name="endDate"
+            type="date"
+            defaultValue={sprint.endDate ?? ""}
+          />
+        </Field>
+        <Field label="Capacity points" htmlFor={`sprint-edit-capacity-${sprint.id}`}>
+          <Input
+            id={`sprint-edit-capacity-${sprint.id}`}
+            name="capacityPoints"
+            type="number"
+            min={0}
+            defaultValue={sprint.capacityPoints}
+          />
+        </Field>
       </div>
-      <button type="submit" disabled={pending} className="rounded-lg border border-border px-3 py-2 text-sm">
+      <Button type="submit" variant="secondary" loading={pending}>
         Save sprint
-      </button>
-      {error ? <p className="text-sm text-danger">{error}</p> : null}
+      </Button>
+      <FormError message={error} />
     </form>
   );
 }
@@ -126,9 +166,8 @@ export function StartSprintButton({ sprintId }: { sprintId: string }) {
 
   return (
     <div className="space-y-2">
-      <button
-        type="button"
-        disabled={pending}
+      <Button
+        loading={pending}
         onClick={() => {
           setError(null);
           startTransition(async () => {
@@ -140,41 +179,37 @@ export function StartSprintButton({ sprintId }: { sprintId: string }) {
             router.refresh();
           });
         }}
-        className="rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground"
       >
         {pending ? "Starting..." : "Start sprint"}
-      </button>
-      {error ? <p className="text-sm text-danger">{error}</p> : null}
+      </Button>
+      <FormError message={error} />
     </div>
   );
 }
 
 export function DeletePlannedSprintButton({ sprintId }: { sprintId: string }) {
   const router = useRouter();
-  const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
   return (
     <div className="space-y-2">
-      <button
-        type="button"
-        disabled={pending}
-        onClick={() => {
+      <ConfirmButton
+        label="Delete planned sprint"
+        title="Delete this planned sprint?"
+        description="Issues stay in the backlog. Only the planned sprint is removed."
+        confirmLabel="Delete sprint"
+        destructive
+        onConfirm={async () => {
           setError(null);
-          startTransition(async () => {
-            const result = await deletePlannedSprintAction(sprintId);
-            if (!result.success) {
-              setError(result.error);
-              return;
-            }
-            router.refresh();
-          });
+          const result = await deletePlannedSprintAction(sprintId);
+          if (!result.success) {
+            setError(result.error);
+            return;
+          }
+          router.refresh();
         }}
-        className="text-sm text-danger underline"
-      >
-        Delete planned sprint
-      </button>
-      {error ? <p className="text-sm text-danger">{error}</p> : null}
+      />
+      <FormError message={error} />
     </div>
   );
 }

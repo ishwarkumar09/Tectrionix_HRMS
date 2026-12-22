@@ -7,14 +7,32 @@ import {
   setDesignationActiveAction,
   updateDesignationAction,
 } from "@/actions/employees/designations";
-
-const fieldClass =
-  "w-full rounded-lg border border-input-border bg-input px-3 py-2 text-sm outline-none ring-foreground focus:ring-2";
+import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
+import { Field, FormError, Input, Select } from "@/components/ui/field";
 
 type Option = { id: string; label: string };
 
 export function DesignationCreateForm({ departments }: { departments: Option[] }) {
-  return <DesignationForm departments={departments} />;
+  const [open, setOpen] = useState(false);
+
+  return (
+    <>
+      <Button onClick={() => setOpen(true)}>Create designation</Button>
+      <Dialog
+        open={open}
+        title="Create designation"
+        description="Add a job designation and optional department."
+        onClose={() => setOpen(false)}
+      >
+        <DesignationForm
+          departments={departments}
+          onSuccess={() => setOpen(false)}
+          onCancel={() => setOpen(false)}
+        />
+      </Dialog>
+    </>
+  );
 }
 
 export function DesignationEditForm({
@@ -26,12 +44,28 @@ export function DesignationEditForm({
   departments: Option[];
   defaults: { name: string; description: string; departmentId: string };
 }) {
+  const [open, setOpen] = useState(false);
+
   return (
-    <DesignationForm
-      designationId={designationId}
-      departments={departments}
-      defaults={defaults}
-    />
+    <>
+      <Button variant="secondary" size="sm" onClick={() => setOpen(true)}>
+        Edit
+      </Button>
+      <Dialog
+        open={open}
+        title="Edit designation"
+        description="Update the designation name, department, or description."
+        onClose={() => setOpen(false)}
+      >
+        <DesignationForm
+          designationId={designationId}
+          departments={departments}
+          defaults={defaults}
+          onSuccess={() => setOpen(false)}
+          onCancel={() => setOpen(false)}
+        />
+      </Dialog>
+    </>
   );
 }
 
@@ -39,22 +73,30 @@ function DesignationForm({
   designationId,
   departments,
   defaults,
+  onSuccess,
+  onCancel,
 }: {
   designationId?: string;
   departments: Option[];
   defaults?: { name: string; description: string; departmentId: string };
+  onSuccess: () => void;
+  onCancel: () => void;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
+  const nameId = designationId ? `edit-designation-name-${designationId}` : "designation-name";
+  const departmentFieldId = designationId
+    ? `edit-designation-department-${designationId}`
+    : "designation-department";
+  const descriptionId = designationId
+    ? `edit-designation-description-${designationId}`
+    : "designation-description";
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const form = event.currentTarget;
-    const formData = new FormData(form);
+    const formData = new FormData(event.currentTarget);
     setError(null);
-    setMessage(null);
 
     startTransition(async () => {
       const result = designationId
@@ -64,60 +106,42 @@ function DesignationForm({
         setError(result.error);
         return;
       }
-      setMessage(designationId ? "Designation updated." : "Designation created.");
-      if (!designationId) {
-        form.reset();
-      }
+      onSuccess();
       router.refresh();
     });
   }
 
   return (
-    <form
-      onSubmit={onSubmit}
-      className="space-y-3 rounded-2xl border border-border bg-card p-5"
-    >
-      <h2 className="text-sm font-medium">
-        {designationId ? "Edit designation" : "Create designation"}
-      </h2>
-      <input
-        name="name"
-        required
-        defaultValue={defaults?.name}
-        placeholder="Designation name"
-        className={fieldClass}
-      />
-      <select
-        name="departmentId"
-        defaultValue={defaults?.departmentId ?? ""}
-        className={fieldClass}
-      >
-        <option value="">All departments</option>
-        {departments.map((department) => (
-          <option key={department.id} value={department.id}>
-            {department.label}
-          </option>
-        ))}
-      </select>
-      <input
-        name="description"
-        defaultValue={defaults?.description}
-        placeholder="Description"
-        className={fieldClass}
-      />
-      {error ? (
-        <p className="text-sm text-danger" role="alert">
-          {error}
-        </p>
-      ) : null}
-      {message ? <p className="text-sm">{message}</p> : null}
-      <button
-        type="submit"
-        disabled={pending}
-        className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-60"
-      >
-        {pending ? "Saving..." : designationId ? "Save designation" : "Create designation"}
-      </button>
+    <form onSubmit={onSubmit} className="space-y-4">
+      <Field label="Designation name" htmlFor={nameId} required>
+        <Input id={nameId} name="name" required defaultValue={defaults?.name} />
+      </Field>
+      <Field label="Department" htmlFor={departmentFieldId}>
+        <Select
+          id={departmentFieldId}
+          name="departmentId"
+          defaultValue={defaults?.departmentId ?? ""}
+        >
+          <option value="">All departments</option>
+          {departments.map((department) => (
+            <option key={department.id} value={department.id}>
+              {department.label}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <Field label="Description" htmlFor={descriptionId}>
+        <Input id={descriptionId} name="description" defaultValue={defaults?.description} />
+      </Field>
+      <FormError message={error} />
+      <div className="flex justify-end gap-2">
+        <Button variant="secondary" disabled={pending} onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button type="submit" loading={pending}>
+          {pending ? "Saving..." : designationId ? "Save designation" : "Create designation"}
+        </Button>
+      </div>
     </form>
   );
 }
@@ -133,18 +157,18 @@ export function DesignationActiveToggle({
   const [pending, startTransition] = useTransition();
 
   return (
-    <button
-      type="button"
-      disabled={pending}
+    <Button
+      variant="secondary"
+      size="sm"
+      loading={pending}
       onClick={() =>
         startTransition(async () => {
           await setDesignationActiveAction(designationId, !isActive);
           router.refresh();
         })
       }
-      className="rounded-lg border border-border px-3 py-1.5 text-sm disabled:opacity-60"
     >
       {isActive ? "Deactivate" : "Activate"}
-    </button>
+    </Button>
   );
 }

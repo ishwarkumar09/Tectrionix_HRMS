@@ -11,6 +11,9 @@ import {
   StartSprintButton,
 } from "@/components/backlog/sprint-forms";
 import { isCapacityExceeded, splitSprintIssues, sumStoryPoints } from "@/lib/sprint-planning";
+import { filterControlClassName } from "@/components/ui/field";
+import { formatDate } from "@/lib/format";
+import { issuePriorityLabel, issueTypeLabel } from "@/lib/status-labels";
 
 type PlanningIssue = {
   id: string;
@@ -24,6 +27,10 @@ type PlanningIssue = {
   assigneeName: string | null;
   storyPoints: number | null;
   isBlocked: boolean;
+  parentId?: string | null;
+  childCount?: number;
+  completedDescendants?: number;
+  totalDescendants?: number;
 };
 
 type PlanningSprint = {
@@ -91,6 +98,7 @@ export function BacklogBoard({
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
 
   const activeSprint = sprints.find((sprint) => sprint.status === "ACTIVE") ?? null;
   const plannedSprints = sprints.filter((sprint) => sprint.status === "PLANNED");
@@ -121,25 +129,39 @@ export function BacklogBoard({
     });
   }
 
+  function matchesQuery(issue: PlanningIssue) {
+    const normalized = query.trim().toLowerCase();
+    if (!normalized) {
+      return true;
+    }
+    return `${issue.issueKey} ${issue.title}`.toLowerCase().includes(normalized);
+  }
+
   function renderIssues(sectionIssues: PlanningIssue[], emptyLabel: string) {
-    if (sectionIssues.length === 0) {
-      return <p className="mt-3 text-sm text-muted-foreground">{emptyLabel}</p>;
+    const visibleIssues = sectionIssues.filter(matchesQuery);
+    if (visibleIssues.length === 0) {
+      return (
+        <p className="mt-3 text-sm text-muted-foreground">
+          {sectionIssues.length === 0 ? emptyLabel : "No issues match the current search."}
+        </p>
+      );
     }
     return (
       <ul className="mt-3 space-y-2">
-        {sectionIssues.map((issue) => (
+        {visibleIssues.map((issue) => (
           <li
             key={issue.id}
-            draggable={canMove && !pending}
+            draggable={canMove && !pending && !issue.parentId}
             onDragStart={() => setDraggingId(issue.id)}
             onDragEnd={() => setDraggingId(null)}
             className="rounded-xl border border-border bg-background p-3 text-sm"
           >
             <div className="flex flex-wrap items-start justify-between gap-2">
               <Link href={`/projects/${projectId}?issue=${issue.id}`} className="font-medium underline">
+                {issue.parentId ? "↳ " : ""}
                 {issue.issueKey} · {issue.title}
               </Link>
-              {canMove ? (
+              {canMove && !issue.parentId ? (
                 <select
                   aria-label={`Move ${issue.issueKey}`}
                   defaultValue={issue.sprintId ?? ""}
@@ -147,7 +169,7 @@ export function BacklogBoard({
                   onChange={(event) =>
                     moveIssue(issue.id, event.target.value.length === 0 ? null : event.target.value)
                   }
-                  className="rounded-lg border border-input-border bg-input px-2 py-1 text-xs"
+                  className="h-8 rounded-lg border border-input-border bg-input px-2 text-xs"
                 >
                   {destinations.map((destination) => (
                     <option key={destination.id || "backlog"} value={destination.id}>
@@ -155,13 +177,19 @@ export function BacklogBoard({
                     </option>
                   ))}
                 </select>
+              ) : issue.parentId ? (
+                <span className="text-xs text-muted-foreground">Follows parent sprint</span>
               ) : null}
             </div>
             <p className="mt-1 text-muted-foreground">
-              {issue.type} · {issue.priority} · {issue.statusName}
+              {issueTypeLabel(issue.type)} · {issuePriorityLabel(issue.priority)} · {issue.statusName}
               {issue.assigneeName ? ` · ${issue.assigneeName}` : ""}
               {issue.storyPoints != null ? ` · ${issue.storyPoints} pts` : ""}
               {issue.isBlocked ? " · Blocked" : ""}
+              {issue.parentId ? " · Child issue" : ""}
+              {issue.totalDescendants
+                ? ` · ${issue.completedDescendants ?? 0}/${issue.totalDescendants}`
+                : ""}
             </p>
           </li>
         ))}
@@ -191,10 +219,17 @@ export function BacklogBoard({
   return (
     <div className="space-y-6">
       {error ? <p className="text-sm text-danger">{error}</p> : null}
+      <input
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+        placeholder="Search key or title"
+        aria-label="Search backlog issues"
+        className={`${filterControlClassName} w-full sm:max-w-xs`}
+      />
 
       <section
         className="rounded-2xl border border-border bg-card p-5"
-        {...dropProps(activeSprint?.id ?? null)}
+        {...(activeSprint ? dropProps(activeSprint.id) : {})}
       >
         <h2 className="text-sm font-medium text-muted">Active sprint</h2>
         {activeSprint ? (
@@ -204,8 +239,8 @@ export function BacklogBoard({
                 <p className="font-medium">{activeSprint.name}</p>
                 <p className="text-sm text-muted-foreground">
                   {activeSprint.goal ?? "No goal"}
-                  {activeSprint.startDate ? ` · ${activeSprint.startDate}` : ""}
-                  {activeSprint.endDate ? ` → ${activeSprint.endDate}` : ""}
+                  {activeSprint.startDate ? ` · ${formatDate(activeSprint.startDate)}` : ""}
+                  {activeSprint.endDate ? ` → ${formatDate(activeSprint.endDate)}` : ""}
                 </p>
               </div>
               {canManage ? (
@@ -255,8 +290,8 @@ export function BacklogBoard({
                     <p className="font-medium">{sprint.name}</p>
                     <p className="text-sm text-muted-foreground">
                       {sprint.goal ?? "No goal"}
-                      {sprint.startDate ? ` · ${sprint.startDate}` : ""}
-                      {sprint.endDate ? ` → ${sprint.endDate}` : ""}
+                      {sprint.startDate ? ` · ${formatDate(sprint.startDate)}` : ""}
+                      {sprint.endDate ? ` → ${formatDate(sprint.endDate)}` : ""}
                     </p>
                   </div>
                   {canManage ? (

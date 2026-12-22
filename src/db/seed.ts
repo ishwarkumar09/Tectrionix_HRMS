@@ -81,6 +81,27 @@ async function seed() {
       }
     }
 
+    const { legalEntities, offices } = await import("./schema");
+    const existingEntity = await tx.select({ id: legalEntities.id }).from(legalEntities).limit(1);
+    if (existingEntity.length === 0) {
+      const [entity] = await tx
+        .insert(legalEntities)
+        .values({
+          name: "Tectrionix",
+          code: "TEC",
+          country: "IN",
+        })
+        .returning({ id: legalEntities.id });
+      await tx.insert(offices).values({
+        name: "Head Office",
+        code: "HQ",
+        legalEntityId: entity.id,
+        city: "Ahmedabad",
+        country: "IN",
+        timezone: "Asia/Kolkata",
+      });
+    }
+
     const existingSettings = await tx.select().from(organizationSettings).limit(1);
     if (existingSettings.length === 0) {
       await tx.insert(organizationSettings).values({
@@ -276,6 +297,9 @@ async function seed() {
     "../services/leave/balances"
   );
   await ensureLeaveBalancesForAllEmployees();
+
+  const { seedDemoData } = await import("./seed-demo");
+  await seedDemoData();
 
   console.log(`Seed complete. Admin login: ${adminEmail}`);
 }

@@ -1,10 +1,14 @@
 import { Suspense } from "react";
+import Link from "next/link";
+import { PageSkeleton } from "@/components/ui/skeleton";
 import { EmployeeForm } from "@/components/employees/employee-form";
+import { buttonClassName } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { listDepartments } from "@/db/queries/departments";
 import { listDesignations } from "@/db/queries/designations";
 import { getEmployeeRecord, listEmployeeOptions } from "@/db/queries/employees";
+import { listActiveOrgOptions } from "@/db/queries/org-structure";
 import { employeeDisplayName } from "@/lib/hrms-constants";
 import { requirePageAccess } from "@/lib/page-access";
 
@@ -41,10 +45,11 @@ async function EditEmployeeContent({
     );
   }
 
-  const [departments, designations, managers] = await Promise.all([
+  const [departments, designations, managers, org] = await Promise.all([
     listDepartments(),
     listDesignations(),
     listEmployeeOptions(),
+    listActiveOrgOptions(),
   ]);
 
   return (
@@ -52,6 +57,14 @@ async function EditEmployeeContent({
       <PageHeader
         title={`Edit ${employeeDisplayName(employee)}`}
         description="Update employment details and reporting lines."
+        actions={
+          <Link
+            href={`/people/employees/${employee.id}`}
+            className={buttonClassName({ variant: "secondary" })}
+          >
+            Cancel
+          </Link>
+        }
       />
       <EmployeeForm
         mode="edit"
@@ -68,6 +81,12 @@ async function EditEmployeeContent({
             id: item.id,
             label: `${employeeDisplayName(item)} (${item.employeeCode})`,
           }))}
+        legalEntities={org.entities.map((item) => ({ id: item.id, label: item.name }))}
+        offices={org.offices.map((item) => ({ id: item.id, label: item.name }))}
+        businessUnits={org.units.map((item) => ({ id: item.id, label: item.name }))}
+        costCenters={org.centers.map((item) => ({ id: item.id, label: item.name }))}
+        jobGrades={org.grades.map((item) => ({ id: item.id, label: item.name }))}
+        jobLevels={org.levels.map((item) => ({ id: item.id, label: item.name }))}
         defaults={{
           firstName: employee.firstName,
           lastName: employee.lastName,
@@ -77,10 +96,19 @@ async function EditEmployeeContent({
           departmentId: employee.departmentId ?? "",
           designationId: employee.designationId ?? "",
           managerId: employee.managerId ?? "",
+          secondaryManagerId: employee.secondaryManagerId ?? "",
           joiningDate: employee.joiningDate,
+          confirmationDate: employee.confirmationDate ?? "",
+          probationEndDate: employee.probationEndDate ?? "",
           employmentType: employee.employmentType,
           employmentStatus: employee.employmentStatus,
           workLocation: employee.workLocation,
+          legalEntityId: employee.legalEntityId ?? "",
+          officeId: employee.officeId ?? "",
+          businessUnitId: employee.businessUnitId ?? "",
+          costCenterId: employee.costCenterId ?? "",
+          jobGradeId: employee.jobGradeId ?? "",
+          jobLevelId: employee.jobLevelId ?? "",
         }}
       />
     </section>
@@ -93,7 +121,7 @@ export default function EditEmployeePage({
   params: Promise<{ id: string }>;
 }) {
   return (
-    <Suspense fallback={<p className="text-sm text-muted">Loading employee...</p>}>
+    <Suspense fallback={<PageSkeleton />}>
       <EditEmployeeContent params={params} />
     </Suspense>
   );

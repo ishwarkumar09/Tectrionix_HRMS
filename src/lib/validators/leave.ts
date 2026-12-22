@@ -71,6 +71,16 @@ export const leavePolicyWriteSchema = z.object({
   allowNegativeBalance: z.boolean(),
   halfDayAllowed: z.boolean(),
   requiresReason: z.boolean(),
+  minNoticeDays: z.coerce.number().int().min(0).max(90),
+  maxDurationDays: z
+    .string()
+    .trim()
+    .transform((value) => (value.length === 0 ? null : Number(value)))
+    .pipe(z.number().min(0.5).max(366).nullable()),
+  sandwichPolicy: z.boolean(),
+  probationRestricted: z.boolean(),
+  requiresAttachment: z.boolean(),
+  approvalLevels: z.coerce.number().int().min(1).max(2),
   accrualType: z.enum(ACCRUAL_TYPES),
   effectiveFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   effectiveTo: z
@@ -86,10 +96,14 @@ export const holidayWriteSchema = z
     holidayDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     scope: z.enum(HOLIDAY_SCOPES),
     departmentId: optionalUuid,
+    officeId: optionalUuid,
     isOptional: z.boolean(),
   })
   .refine((value) => value.scope !== "DEPARTMENT" || Boolean(value.departmentId), {
     message: "Choose a department for a department holiday.",
+  })
+  .refine((value) => value.scope !== "LOCATION" || Boolean(value.officeId), {
+    message: "Choose an office for a location holiday.",
   });
 
 export const leaveCalendarQuerySchema = z.object({

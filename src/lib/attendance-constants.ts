@@ -24,6 +24,7 @@ export const ATTENDANCE_STATUS_LABELS: Record<AttendanceStatus, string> = {
 
 export const CORRECTION_STATUSES = [
   "PENDING",
+  "PENDING_HR",
   "APPROVED",
   "REJECTED",
   "CANCELLED",
@@ -33,6 +34,7 @@ export type CorrectionStatus = (typeof CORRECTION_STATUSES)[number];
 
 export const CORRECTION_STATUS_LABELS: Record<CorrectionStatus, string> = {
   PENDING: "Pending",
+  PENDING_HR: "Pending HR",
   APPROVED: "Approved",
   REJECTED: "Rejected",
   CANCELLED: "Cancelled",

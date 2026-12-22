@@ -10,6 +10,7 @@ import { getEmployeeRecord } from "@/db/queries/employees";
 import { getLocalWorkDate } from "@/lib/attendance-dates";
 import {
   accruedForPolicy,
+  carryForwardOpeningBalance,
   computeAvailableBalance,
 } from "@/lib/leave-calculations";
 import { currentLeaveYear } from "@/lib/leave-constants";
@@ -59,8 +60,25 @@ export async function ensureLeaveBalancesForEmployee(
       periodYear: year,
       asOfDate: today,
     });
+    const [previous] = await db
+      .select()
+      .from(employeeLeaveBalances)
+      .where(
+        and(
+          eq(employeeLeaveBalances.employeeId, employeeId),
+          eq(employeeLeaveBalances.leavePolicyId, policy.id),
+          eq(employeeLeaveBalances.periodYear, year - 1),
+        ),
+      )
+      .limit(1);
+    const openingBalance = previous
+      ? carryForwardOpeningBalance({
+          previousAvailable: Number(previous.available),
+          carryForwardLimit: Number(policy.carryForwardLimit),
+        })
+      : 0;
     const available = computeAvailableBalance({
-      openingBalance: 0,
+      openingBalance,
       accrued,
       used: 0,
       adjusted: 0,
@@ -73,7 +91,7 @@ export async function ensureLeaveBalancesForEmployee(
           employeeId,
           leavePolicyId: policy.id,
           periodYear: year,
-          openingBalance: 0,
+          openingBalance,
           accrued,
           used: 0,
           adjusted: 0,
@@ -88,7 +106,22 @@ export async function ensureLeaveBalancesForEmployee(
         })
         .returning({ id: employeeLeaveBalances.id });
 
-      if (!created || accrued <= 0) {
+      if (!created) {
+        return;
+      }
+
+      if (openingBalance > 0) {
+        await tx.insert(leaveBalanceTransactions).values({
+          employeeId,
+          leavePolicyId: policy.id,
+          transactionType: "CARRY_FORWARD",
+          amount: openingBalance,
+          description: `Carry forward into ${year}`,
+          createdBy: employee.userId,
+        });
+      }
+
+      if (accrued <= 0) {
         return;
       }
 

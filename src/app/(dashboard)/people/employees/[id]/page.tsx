@@ -1,11 +1,24 @@
 import { Suspense } from "react";
+import { PageSkeleton } from "@/components/ui/skeleton";
 import Link from "next/link";
 import { AttendanceHistory } from "@/components/attendance/attendance-history";
 import { EmployeeSelfForm } from "@/components/employees/employee-self-form";
 import { EmployeeStatusActions } from "@/components/employees/employee-status-actions";
 import { RoleAssignmentForm } from "@/components/employees/role-assignment-form";
+import {
+  ArchiveDocumentButton,
+  DocumentUploadForm,
+} from "@/components/employees/document-forms";
+import {
+  FinancialProfileForm,
+  PersonalProfileForm,
+  ProfessionalProfileForm,
+  ProfileCorrectionForm,
+} from "@/components/employees/profile-forms";
+import { buttonClassName } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
+import { TabNav } from "@/components/ui/tabs";
 import {
   getDefaultAttendancePolicy,
   listAttendanceHistory,
@@ -17,13 +30,43 @@ import {
 } from "@/db/queries/employees";
 import { listAssignableRoles } from "@/db/queries/roles";
 import {
+  getFinancialProfile,
+  getPersonalProfile,
+  getProfessionalProfile,
+  listEmployeeDocuments,
+  listEmploymentHistory,
+} from "@/db/queries/employee-profile";
+import { getOrgLabels } from "@/db/queries/org-structure";
+import {
   listEmployeeLeaveBalances,
   listLeaveRequests,
 } from "@/db/queries/leave";
 import { listAssignedIssues } from "@/db/queries/projects";
+import { filterIssuesByVisibleProjects } from "@/lib/visible-assigned-issues";
+import type { CurrentUser } from "@/lib/session";
+import { listTimeEntries } from "@/db/queries/time-tracking";
 import { getLocalWorkDate } from "@/lib/attendance-dates";
 import { currentLeaveYear, leaveStatusLabel } from "@/lib/leave-constants";
-import { getOrganizationTimezone } from "@/lib/organization";
+import { formatDate, formatDateTime, formatDurationMinutes } from "@/lib/format";
+import { getOrganizationDateFormat, getOrganizationTimezone } from "@/lib/organization";
+import {
+  accountStatusLabel,
+  employmentStatusLabel,
+  employmentTypeLabel,
+  timeEntryStatusLabel,
+  workLocationLabel,
+  documentCategoryLabel,
+  genderLabel,
+  lifecycleEventLabel,
+} from "@/lib/status-labels";
+import {
+  canManageEmployeeDocuments,
+  canReadEmployeeDocuments,
+  canViewFinancialEmployeeFields,
+  canViewSensitiveEmployeeFields,
+  maskAccountNumber,
+  maskPan,
+} from "@/lib/employee-field-access";
 import { ensureLeaveBalancesForEmployee } from "@/services/leave/balances";
 import { visibleLeaveEmployeeIds } from "@/lib/leave-access";
 import { canViewEmployeeAttendance } from "@/lib/attendance-access";
@@ -35,7 +78,12 @@ import { requirePageAccess } from "@/lib/page-access";
 
 const TABS = [
   { id: "overview", label: "Overview" },
+  { id: "personal", label: "Personal" },
   { id: "employment", label: "Employment" },
+  { id: "professional", label: "Professional" },
+  { id: "financial", label: "Financial" },
+  { id: "documents", label: "Documents" },
+  { id: "history", label: "History" },
   { id: "attendance", label: "Attendance" },
   { id: "leave", label: "Leave" },
   { id: "work", label: "Projects & Issues" },
@@ -99,6 +147,8 @@ async function EmployeeDetailContent({
 
   const canManage = canManageEmployees(access.user);
   const isSelf = scope.viewerEmployee?.id === detail.employee.id;
+  const dateFormat = await getOrganizationDateFormat();
+  const timezone = await getOrganizationTimezone();
   const canAssignRoles = hasPermission(access.user, "users.update");
   const canReadAudit = hasPermission(access.user, "audit.read");
   const roles = canAssignRoles
@@ -119,7 +169,7 @@ async function EmployeeDetailContent({
             <div className="flex flex-wrap gap-2">
               <Link
                 href={`/people/employees/${detail.employee.id}/edit`}
-                className="rounded-lg border border-border px-3 py-2 text-sm"
+                className={buttonClassName({ variant: "secondary" })}
               >
                 Edit
               </Link>
@@ -131,42 +181,35 @@ async function EmployeeDetailContent({
           ) : null
         }
       />
-      <div className="flex flex-wrap gap-2">
-        {TABS.map((item) => (
-          <Link
-            key={item.id}
-            href={`/people/employees/${detail.employee.id}?tab=${item.id}`}
-            className={`rounded-lg px-3 py-1.5 text-sm ${
-              tab === item.id
-                ? "bg-primary text-primary-foreground"
-                : "border border-border"
-            }`}
-          >
-            {item.label}
-          </Link>
-        ))}
-      </div>
+      <TabNav
+        current={tab}
+        items={TABS.map((item) => ({
+          id: item.id,
+          label: item.label,
+          href: `/people/employees/${detail.employee.id}?tab=${item.id}`,
+        }))}
+      />
       {tab === "overview" ? (
         <div className="grid gap-4 md:grid-cols-2">
           <InfoCard
             title="Overview"
             rows={[
-              ["Status", detail.employee.employmentStatus],
-              ["Department", detail.department?.name ?? "Unassigned"],
-              ["Designation", detail.designation?.name ?? "Unassigned"],
+              ["Status", employmentStatusLabel(detail.employee.employmentStatus)],
+              ["Department", detail.department?.name ?? "Not assigned"],
+              ["Designation", detail.designation?.name ?? "Not assigned"],
               [
                 "Manager",
-                detail.manager ? employeeDisplayName(detail.manager) : "None",
+                detail.manager ? employeeDisplayName(detail.manager) : "Not assigned",
               ],
-              ["Location", detail.employee.workLocation],
-              ["Phone", detail.employee.phone ?? "Not set"],
+              ["Location", workLocationLabel(detail.employee.workLocation)],
+              ["Phone", detail.employee.phone ?? "Not available"],
             ]}
           />
           <InfoCard
             title="Account"
             rows={[
               ["Login email", detail.account?.email ?? "None"],
-              ["Account status", detail.account?.status ?? "Unknown"],
+              ["Account status", accountStatusLabel(detail.account?.status)],
               [
                 "Roles",
                 detail.roles.map((role) => role.name).join(", ") || "None",
@@ -178,24 +221,24 @@ async function EmployeeDetailContent({
           ) : null}
         </div>
       ) : null}
+      {tab === "personal" ? (
+        <PersonalTab
+          employeeId={detail.employee.id}
+          canEdit={canManage || isSelf}
+          canView={canViewSensitiveEmployeeFields(
+            access.user,
+            detail.employee.id,
+            scope.viewerEmployee?.id ?? null,
+          )}
+          isSelf={isSelf}
+        />
+      ) : null}
       {tab === "employment" ? (
         <div className="space-y-4">
-          <InfoCard
-            title="Employment"
-            rows={[
-              ["Joining date", detail.employee.joiningDate],
-              ["Employment type", detail.employee.employmentType],
-              ["Employment status", detail.employee.employmentStatus],
-              ["Work location", detail.employee.workLocation],
-              [
-                "Direct reports",
-                detail.reports.length === 0
-                  ? "None"
-                  : detail.reports
-                      .map((report) => employeeDisplayName(report))
-                      .join(", "),
-              ],
-            ]}
+          <EmploymentCard
+            employee={detail.employee}
+            reports={detail.reports}
+            dateFormat={dateFormat}
           />
           {canAssignRoles ? (
             <RoleAssignmentForm
@@ -205,6 +248,39 @@ async function EmployeeDetailContent({
             />
           ) : null}
         </div>
+      ) : null}
+      {tab === "professional" ? (
+        <ProfessionalTab employeeId={detail.employee.id} canEdit={canManage} />
+      ) : null}
+      {tab === "financial" ? (
+        <FinancialTab
+          employeeId={detail.employee.id}
+          canView={canViewFinancialEmployeeFields(
+            access.user,
+            detail.employee.id,
+            scope.viewerEmployee?.id ?? null,
+          )}
+        />
+      ) : null}
+      {tab === "documents" ? (
+        <DocumentsTab
+          employeeId={detail.employee.id}
+          canRead={canReadEmployeeDocuments(
+            access.user,
+            detail.employee.id,
+            scope.viewerEmployee?.id ?? null,
+            true,
+          )}
+          canManage={canManageEmployeeDocuments(access.user)}
+          canUpload={
+            canManageEmployeeDocuments(access.user) ||
+            (isSelf && hasPermission(access.user, "documents.read_self"))
+          }
+          dateFormat={dateFormat}
+        />
+      ) : null}
+      {tab === "history" ? (
+        <HistoryTab employeeId={detail.employee.id} dateFormat={dateFormat} />
       ) : null}
       {tab === "attendance" ? (
         canViewEmployeeAttendance(
@@ -218,6 +294,7 @@ async function EmployeeDetailContent({
             timezone={
               (await getDefaultAttendancePolicy())?.timezone ?? "Asia/Kolkata"
             }
+            dateFormat={dateFormat}
           />
         ) : (
           <EmptyState
@@ -234,13 +311,10 @@ async function EmployeeDetailContent({
         />
       ) : null}
       {tab === "work" ? (
-        <EmployeeWorkTab userId={detail.employee.userId} />
+        <EmployeeWorkTab userId={detail.employee.userId} viewer={access.user} />
       ) : null}
       {tab === "time" ? (
-        <EmptyState
-          title="Time entries are not available yet"
-          description="Task time will appear here after time tracking is built."
-        />
+        <EmployeeTimeTab employeeId={detail.employee.id} />
       ) : null}
       {tab === "activity" ? (
         canReadAudit ? (
@@ -258,7 +332,7 @@ async function EmployeeDetailContent({
                 >
                   <p className="font-medium">{entry.action}</p>
                   <p className="text-muted-foreground">
-                    {entry.createdAt.toISOString()}
+                    {formatDateTime(entry.createdAt, timezone, dateFormat)}
                   </p>
                 </li>
               ))}
@@ -296,6 +370,7 @@ async function EmployeeLeaveTab({
   }
 
   const timezone = await getOrganizationTimezone();
+  const dateFormat = await getOrganizationDateFormat();
   const year = currentLeaveYear(getLocalWorkDate(new Date(), timezone));
   await ensureLeaveBalancesForEmployee(employeeId, year);
   const [balances, requests] = await Promise.all([
@@ -322,7 +397,7 @@ async function EmployeeLeaveTab({
         <ul className="space-y-2 text-sm">
           {requests.map((request) => (
             <li key={request.id} className="rounded-2xl border border-border bg-card p-4">
-              {request.leaveTypeName} · {request.startDate} to {request.endDate} ·{" "}
+              {request.leaveTypeName} · {formatDate(request.startDate, dateFormat)} to {formatDate(request.endDate, dateFormat)} ·{" "}
               {leaveStatusLabel(request.status)}
             </li>
           ))}
@@ -332,8 +407,45 @@ async function EmployeeLeaveTab({
   );
 }
 
-async function EmployeeWorkTab({ userId }: { userId: string }) {
-  const issues = await listAssignedIssues(userId);
+async function EmployeeTimeTab({ employeeId }: { employeeId: string }) {
+  const entries = await listTimeEntries({ employeeId });
+  if (entries.length === 0) {
+    return (
+      <EmptyState
+        title="No time entries"
+        description="Task timers and manual time for this employee will appear here."
+      />
+    );
+  }
+
+  return (
+    <ul className="space-y-2 text-sm">
+      {entries.map((entry) => (
+        <li key={entry.id} className="rounded-2xl border border-border bg-card p-4">
+          <Link href={`/projects/${entry.projectId}?issue=${entry.issueId}`} className="font-medium underline">
+            {entry.issueKey} · {entry.issueTitle}
+          </Link>
+          <p className="text-muted-foreground">
+            {entry.source === "TIMER" ? "Timer" : "Manual"} · {timeEntryStatusLabel(entry.status)}
+            {entry.durationMinutes != null ? ` · ${formatDurationMinutes(entry.durationMinutes)}` : " · Running"}
+          </p>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+async function EmployeeWorkTab({
+  userId,
+  viewer,
+}: {
+  userId: string;
+  viewer: CurrentUser;
+}) {
+  const issues = await filterIssuesByVisibleProjects(
+    await listAssignedIssues(userId),
+    viewer,
+  );
   if (issues.length === 0) {
     return (
       <EmptyState
@@ -353,6 +465,310 @@ async function EmployeeWorkTab({ userId }: { userId: string }) {
           <p className="text-muted-foreground">
             {issue.projectName} · {issue.statusName}
           </p>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+async function EmploymentCard({
+  employee,
+  reports,
+  dateFormat,
+}: {
+  employee: {
+    joiningDate: string;
+    confirmationDate: string | null;
+    probationEndDate: string | null;
+    employmentType: string;
+    employmentStatus: string;
+    workLocation: string;
+    legalEntityId: string | null;
+    officeId: string | null;
+    businessUnitId: string | null;
+    costCenterId: string | null;
+    jobGradeId: string | null;
+    jobLevelId: string | null;
+    secondaryManagerId: string | null;
+  };
+  reports: Array<{ firstName: string; lastName: string }>;
+  dateFormat: string;
+}) {
+  const labels = await getOrgLabels(employee);
+  return (
+    <InfoCard
+      title="Employment"
+      rows={[
+        ["Joining date", formatDate(employee.joiningDate, dateFormat)],
+        [
+          "Confirmation date",
+          employee.confirmationDate
+            ? formatDate(employee.confirmationDate, dateFormat)
+            : "Not confirmed",
+        ],
+        [
+          "Probation end",
+          employee.probationEndDate
+            ? formatDate(employee.probationEndDate, dateFormat)
+            : "Not set",
+        ],
+        ["Employment type", employmentTypeLabel(employee.employmentType)],
+        ["Employment status", employmentStatusLabel(employee.employmentStatus)],
+        ["Work arrangement", workLocationLabel(employee.workLocation)],
+        ["Legal entity", labels.legalEntityName ?? "Not assigned"],
+        ["Office", labels.officeName ?? "Not assigned"],
+        ["Business unit", labels.businessUnitName ?? "Not assigned"],
+        ["Cost center", labels.costCenterName ?? "Not assigned"],
+        ["Job grade", labels.jobGradeName ?? "Not assigned"],
+        ["Job level", labels.jobLevelName ?? "Not assigned"],
+        ["Secondary manager", labels.secondaryManagerName ?? "Not assigned"],
+        [
+          "Direct reports",
+          reports.length === 0
+            ? "None"
+            : reports.map((report) => employeeDisplayName(report)).join(", "),
+        ],
+      ]}
+    />
+  );
+}
+
+async function PersonalTab({
+  employeeId,
+  canEdit,
+  canView,
+  isSelf,
+}: {
+  employeeId: string;
+  canEdit: boolean;
+  canView: boolean;
+  isSelf: boolean;
+}) {
+  if (!canView) {
+    return (
+      <EmptyState
+        title="Personal information is restricted"
+        description="You can only view personal details you are allowed to access."
+      />
+    );
+  }
+  const personal = await getPersonalProfile(employeeId);
+  return (
+    <div className="space-y-4">
+      <InfoCard
+        title="Personal information"
+        rows={[
+          ["Date of birth", personal?.dateOfBirth ?? "Not recorded"],
+          ["Gender", personal?.gender ? genderLabel(personal.gender) : "Not recorded"],
+          ["Personal email", personal?.personalEmail ?? "Not recorded"],
+          [
+            "Address",
+            [personal?.addressLine1, personal?.city, personal?.country]
+              .filter(Boolean)
+              .join(", ") || "Not recorded",
+          ],
+          [
+            "Emergency contact",
+            personal?.emergencyContactName
+              ? [personal.emergencyContactName, personal.emergencyContactPhone]
+                  .filter(Boolean)
+                  .join(" · ")
+              : "Not recorded",
+          ],
+        ]}
+      />
+      {canEdit ? (
+        <PersonalProfileForm
+          employeeId={employeeId}
+          defaults={{
+            dateOfBirth: personal?.dateOfBirth ?? "",
+            gender: personal?.gender ?? "",
+            personalEmail: personal?.personalEmail ?? "",
+            addressLine1: personal?.addressLine1 ?? "",
+            addressLine2: personal?.addressLine2 ?? "",
+            city: personal?.city ?? "",
+            state: personal?.state ?? "",
+            postalCode: personal?.postalCode ?? "",
+            country: personal?.country ?? "",
+            nationality: personal?.nationality ?? "",
+            emergencyContactName: personal?.emergencyContactName ?? "",
+            emergencyContactPhone: personal?.emergencyContactPhone ?? "",
+            emergencyContactRelation: personal?.emergencyContactRelation ?? "",
+          }}
+        />
+      ) : null}
+      {isSelf ? <ProfileCorrectionForm /> : null}
+    </div>
+  );
+}
+
+async function ProfessionalTab({
+  employeeId,
+  canEdit,
+}: {
+  employeeId: string;
+  canEdit: boolean;
+}) {
+  const professional = await getProfessionalProfile(employeeId);
+  return (
+    <div className="space-y-4">
+      <InfoCard
+        title="Professional information"
+        rows={[
+          ["Skills", professional?.skills.join(", ") || "Not recorded"],
+          ["Qualifications", professional?.qualifications.join(", ") || "Not recorded"],
+          ["Certifications", professional?.certifications.join(", ") || "Not recorded"],
+          ["Languages", professional?.languages.join(", ") || "Not recorded"],
+          ["Job description", professional?.jobDescription ?? "Not recorded"],
+        ]}
+      />
+      {canEdit ? (
+        <ProfessionalProfileForm
+          employeeId={employeeId}
+          defaults={{
+            skills: professional?.skills.join(", ") ?? "",
+            qualifications: professional?.qualifications.join(", ") ?? "",
+            certifications: professional?.certifications.join(", ") ?? "",
+            languages: professional?.languages.join(", ") ?? "",
+            previousExperience: professional?.previousExperience ?? "",
+            jobDescription: professional?.jobDescription ?? "",
+            professionalInterests: professional?.professionalInterests ?? "",
+          }}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+async function FinancialTab({
+  employeeId,
+  canView,
+}: {
+  employeeId: string;
+  canView: boolean;
+}) {
+  if (!canView) {
+    return (
+      <EmptyState
+        title="Financial information is restricted"
+        description="Bank and tax details are visible only to the employee and authorized payroll or HR roles."
+      />
+    );
+  }
+  const financial = await getFinancialProfile(employeeId);
+  return (
+    <div className="space-y-4">
+      <InfoCard
+        title="Financial and statutory information"
+        rows={[
+          ["Bank", financial?.bankName ?? "Not recorded"],
+          ["Account holder", financial?.accountHolderName ?? "Not recorded"],
+          ["Account number", maskAccountNumber(financial?.accountNumber) ?? "Not recorded"],
+          ["IFSC", financial?.ifscCode ?? "Not recorded"],
+          ["PAN", maskPan(financial?.panNumber) ?? "Not recorded"],
+          ["Tax regime", financial?.taxRegime ?? "Not recorded"],
+        ]}
+      />
+      <FinancialProfileForm
+        employeeId={employeeId}
+        defaults={{
+          bankName: financial?.bankName ?? "",
+          accountHolderName: financial?.accountHolderName ?? "",
+          accountNumber: financial?.accountNumber ?? "",
+          ifscCode: financial?.ifscCode ?? "",
+          panNumber: financial?.panNumber ?? "",
+          taxRegime: financial?.taxRegime ?? "",
+        }}
+      />
+    </div>
+  );
+}
+
+async function DocumentsTab({
+  employeeId,
+  canRead,
+  canManage,
+  canUpload,
+  dateFormat,
+}: {
+  employeeId: string;
+  canRead: boolean;
+  canManage: boolean;
+  canUpload: boolean;
+  dateFormat: string;
+}) {
+  if (!canRead) {
+    return (
+      <EmptyState
+        title="Documents are restricted"
+        description="You can only open documents you are allowed to access."
+      />
+    );
+  }
+  const documents = await listEmployeeDocuments(employeeId);
+  return (
+    <div className="space-y-4">
+      {canUpload ? <DocumentUploadForm employeeId={employeeId} /> : null}
+      {documents.length === 0 ? (
+        <EmptyState
+          title="No documents yet"
+          description="Uploaded employee documents will appear here."
+        />
+      ) : (
+        <ul className="space-y-2 text-sm">
+          {documents.map((document) => (
+            <li
+              key={document.id}
+              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card p-4"
+            >
+              <div>
+                <a href={`/api/documents/${document.id}`} className="font-medium underline">
+                  {document.title}
+                </a>
+                <p className="text-muted-foreground">
+                  {documentCategoryLabel(document.category)}
+                  {document.expiresOn
+                    ? ` · Expires ${formatDate(document.expiresOn, dateFormat)}`
+                    : ""}
+                </p>
+              </div>
+              {canManage ? <ArchiveDocumentButton documentId={document.id} /> : null}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+async function HistoryTab({
+  employeeId,
+  dateFormat,
+}: {
+  employeeId: string;
+  dateFormat: string;
+}) {
+  const rows = await listEmploymentHistory(employeeId);
+  if (rows.length === 0) {
+    return (
+      <EmptyState
+        title="No lifecycle history"
+        description="Joining, transfers, and status changes will appear here."
+      />
+    );
+  }
+  return (
+    <ul className="space-y-3">
+      {rows.map((row) => (
+        <li key={row.id} className="rounded-2xl border border-border bg-card p-4 text-sm">
+          <p className="font-medium">{lifecycleEventLabel(row.eventType)}</p>
+          <p className="text-muted-foreground">
+            {formatDate(row.effectiveDate, dateFormat)}
+            {row.fromValue || row.toValue
+              ? ` · ${row.fromValue ?? "—"} → ${row.toValue ?? "—"}`
+              : ""}
+          </p>
+          {row.notes ? <p className="mt-1">{row.notes}</p> : null}
         </li>
       ))}
     </ul>
@@ -389,7 +805,7 @@ export default function EmployeeDetailPage({
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
   return (
-    <Suspense fallback={<p className="text-sm text-muted">Loading employee...</p>}>
+    <Suspense fallback={<PageSkeleton />}>
       <EmployeeDetailContent params={params} searchParams={searchParams} />
     </Suspense>
   );

@@ -1,6 +1,8 @@
 import { Suspense } from "react";
+import { PageSkeleton } from "@/components/ui/skeleton";
 import Link from "next/link";
 import { IssueCreateModal } from "@/components/issues/issue-create-modal";
+import { ProjectShortcuts } from "@/components/projects/project-shortcuts";
 import { IssueDetailDrawer } from "@/components/issues/issue-detail-drawer";
 import {
   ProjectMemberForm,
@@ -8,9 +10,17 @@ import {
   RemoveMemberButton,
   WorkflowStatusForm,
 } from "@/components/projects/project-forms";
+import { Badge } from "@/components/ui/badge";
+import { buttonClassName } from "@/components/ui/button";
+import { DataTable } from "@/components/ui/data-table";
 import { EmptyState } from "@/components/ui/empty-state";
+import { filterControlClassName } from "@/components/ui/field";
 import { FilterBar } from "@/components/ui/filter-bar";
 import { PageHeader } from "@/components/ui/page-header";
+import { TabNav } from "@/components/ui/tabs";
+import { issuePriorityLabel, issueTypeLabel, projectRoleLabel, workflowCategoryLabel } from "@/lib/status-labels";
+import { projectIssueHref, searchParamsRecordToString } from "@/lib/project-issue-href";
+import { getOrganizationDateFormat, getOrganizationTimezone } from "@/lib/organization";
 import {
   countProjectIssuesByStatus,
   getIssueDetail,
@@ -18,14 +28,16 @@ import {
   getProjectMembership,
   listAssignableUsers,
   listIssueActivity,
-  listIssueChildren,
   listIssueComments,
-  listProjectIssueParents,
   listProjectIssues,
   listProjectMembers,
   listWorkflowStatuses,
 } from "@/db/queries/projects";
+import { getEmployeeByUserId } from "@/db/queries/employees";
 import { getActiveSprint, listSprintIssues } from "@/db/queries/sprints";
+import { getRunningTimeEntry, listTimeEntries } from "@/db/queries/time-tracking";
+import { getLocalWorkDate } from "@/lib/attendance-dates";
+import { canTrackOwnTime } from "@/lib/time-tracking";
 import { sumStoryPoints } from "@/lib/sprint-planning";
 import { employeeDisplayName } from "@/lib/hrms-constants";
 import { requirePageAccess } from "@/lib/page-access";
@@ -40,6 +52,16 @@ import {
 } from "@/lib/project-access";
 import { ISSUE_PRIORITIES, ISSUE_TYPES } from "@/lib/project-constants";
 import { issueListQuerySchema } from "@/lib/validators/projects";
+import {
+  buildIssueTree,
+  getIssueAncestorTrail,
+  getProjectHierarchySnapshot,
+  listEligibleParentIssues,
+  listLinkableChildIssues,
+} from "@/db/queries/issue-hierarchy";
+import { emptyIssueProgress } from "@/lib/issue-progress";
+import { attachHierarchyMeta } from "@/lib/issue-progress-view";
+import { IssueProgressMeter } from "@/components/issues/issue-progress-meter";
 
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
 
@@ -108,15 +130,21 @@ async function ProjectDetailContent({
   const filters = parsed.success ? parsed.data : issueListQuerySchema.parse({});
   const tab = firstValue(raw.tab) ?? "issues";
 
-  const [issues, statuses, members, users, parents, counts, activeSprint] = await Promise.all([
+  const [issues, statuses, members, users, counts, activeSprint, hierarchy] = await Promise.all([
     listProjectIssues(project.id, filters),
     listWorkflowStatuses(project.id),
     listProjectMembers(project.id),
     listAssignableUsers(),
-    listProjectIssueParents(project.id),
     countProjectIssuesByStatus(project.id),
     getActiveSprint(project.id),
+    getProjectHierarchySnapshot(project.id),
   ]);
+  const issuesWithProgress = attachHierarchyMeta(
+    issues,
+    hierarchy.childrenByParent,
+    hierarchy.progressById,
+  );
+  const createParents = await listEligibleParentIssues(project.id, null);
   const activeSprintIssues = activeSprint ? await listSprintIssues(activeSprint.id) : [];
 
   const userOptions = users.map((user) => ({
@@ -128,13 +156,29 @@ async function ProjectDetailContent({
   const manage = canManageProject(access.user, memberRole);
 
   const selectedIssue = filters.issue ? await getIssueDetail(filters.issue) : null;
+  const employee = await getEmployeeByUserId(access.user.id);
+  const timezone = await getOrganizationTimezone();
+  const dateFormat = await getOrganizationDateFormat();
+  const today = getLocalWorkDate(new Date(), timezone);
+  const currentSearch = searchParamsRecordToString(raw);
+  const runningTimer = employee ? await getRunningTimeEntry(employee.id) : null;
   const drawer =
     selectedIssue && selectedIssue.projectId === project.id
       ? {
           issue: selectedIssue,
-          children: await listIssueChildren(selectedIssue.id),
           comments: await listIssueComments(selectedIssue.id),
           activity: await listIssueActivity(selectedIssue.id),
+          timeEntries: await listTimeEntries({ issueId: selectedIssue.id }),
+          childTree: buildIssueTree(
+            selectedIssue.id,
+            hierarchy.rows,
+            hierarchy.childrenByParent,
+            hierarchy.progressById,
+          ),
+          progress: hierarchy.progressById.get(selectedIssue.id) ?? emptyIssueProgress(),
+          ancestors: await getIssueAncestorTrail(selectedIssue.id, project.id),
+          linkableIssues: await listLinkableChildIssues(project.id, selectedIssue.id),
+          parents: await listEligibleParentIssues(project.id, selectedIssue.id),
         }
       : null;
 
@@ -148,7 +192,7 @@ async function ProjectDetailContent({
             <IssueCreateModal
               projectId={project.id}
               statuses={statuses.map((status) => ({ id: status.id, label: status.name }))}
-              parents={parents.map((parent) => ({
+              parents={createParents.map((parent) => ({
                 id: parent.id,
                 label: `${parent.issueKey} · ${parent.title}`,
               }))}
@@ -158,30 +202,19 @@ async function ProjectDetailContent({
           ) : null
         }
       />
-      <div className="flex flex-wrap gap-2">
-        {[
-          ["issues", "Issues"],
-          ["overview", "Overview"],
-          ["members", "Members"],
-          ["settings", "Settings"],
-        ].map(([value, label]) => (
-          <Link
-            key={value}
-            href={`/projects/${project.id}?tab=${value}`}
-            className={`rounded-lg px-3 py-1.5 text-sm ${
-              tab === value ? "bg-primary text-primary-foreground" : "border border-border"
-            }`}
-          >
-            {label}
-          </Link>
-        ))}
-        <Link
-          href={`/projects/${project.id}/backlog`}
-          className="rounded-lg border border-border px-3 py-1.5 text-sm"
-        >
-          Backlog
-        </Link>
-      </div>
+      <ProjectShortcuts projectId={project.id} />
+      <TabNav
+        current={tab === "" ? "issues" : tab}
+        items={[
+          { id: "issues", href: `/projects/${project.id}?tab=issues`, label: "Issues" },
+          { id: "overview", href: `/projects/${project.id}?tab=overview`, label: "Overview" },
+          { id: "members", href: `/projects/${project.id}?tab=members`, label: "Members" },
+          { id: "settings", href: `/projects/${project.id}?tab=settings`, label: "Settings" },
+          { id: "board", href: `/projects/${project.id}/board`, label: "Board" },
+          { id: "backlog", href: `/projects/${project.id}/backlog`, label: "Backlog" },
+          { id: "standup", href: `/projects/${project.id}/standup`, label: "Standup" },
+        ]}
+      />
 
       {tab === "overview" ? (
         <div className="grid gap-4 md:grid-cols-3">
@@ -223,12 +256,14 @@ async function ProjectDetailContent({
                 name="q"
                 defaultValue={filters.q}
                 placeholder="Search key or title"
-                className="rounded-lg border border-input-border bg-input px-3 py-2 text-sm"
+                aria-label="Search key or title"
+                className={filterControlClassName}
               />
               <select
                 name="assigneeId"
                 defaultValue={filters.assigneeId ?? ""}
-                className="rounded-lg border border-input-border bg-input px-3 py-2 text-sm"
+                aria-label="Assignee"
+                className={filterControlClassName}
               >
                 <option value="">All assignees</option>
                 {userOptions.map((user) => (
@@ -240,31 +275,34 @@ async function ProjectDetailContent({
               <select
                 name="priority"
                 defaultValue={filters.priority ?? ""}
-                className="rounded-lg border border-input-border bg-input px-3 py-2 text-sm"
+                aria-label="Priority"
+                className={filterControlClassName}
               >
                 <option value="">All priorities</option>
                 {ISSUE_PRIORITIES.map((priority) => (
                   <option key={priority} value={priority}>
-                    {priority}
+                    {issuePriorityLabel(priority)}
                   </option>
                 ))}
               </select>
               <select
                 name="type"
                 defaultValue={filters.type ?? ""}
-                className="rounded-lg border border-input-border bg-input px-3 py-2 text-sm"
+                aria-label="Issue type"
+                className={filterControlClassName}
               >
                 <option value="">All types</option>
                 {ISSUE_TYPES.map((type) => (
                   <option key={type} value={type}>
-                    {type}
+                    {issueTypeLabel(type)}
                   </option>
                 ))}
               </select>
               <select
                 name="statusId"
                 defaultValue={filters.statusId ?? ""}
-                className="rounded-lg border border-input-border bg-input px-3 py-2 text-sm"
+                aria-label="Status"
+                className={filterControlClassName}
               >
                 <option value="">All statuses</option>
                 {statuses.map((status) => (
@@ -276,7 +314,8 @@ async function ProjectDetailContent({
               <select
                 name="blocked"
                 defaultValue={filters.blocked ?? ""}
-                className="rounded-lg border border-input-border bg-input px-3 py-2 text-sm"
+                aria-label="Blocked"
+                className={filterControlClassName}
               >
                 <option value="">Blocked: any</option>
                 <option value="true">Blocked</option>
@@ -286,38 +325,82 @@ async function ProjectDetailContent({
                 type="date"
                 name="dueDate"
                 defaultValue={filters.dueDate ?? ""}
-                className="rounded-lg border border-input-border bg-input px-3 py-2 text-sm"
+                aria-label="Due date"
+                className={filterControlClassName}
               />
-              <button type="submit" className="rounded-lg border border-border px-3 py-2 text-sm">
+              <button type="submit" className={buttonClassName({ variant: "secondary", className: "shrink-0" })}>
                 Apply
               </button>
             </FilterBar>
           </form>
-          {issues.length === 0 ? (
+          {issuesWithProgress.length === 0 ? (
             <EmptyState
               title="No issues yet"
               description="Create an issue to start tracking work in this project."
             />
           ) : (
-            <ul className="space-y-3">
-              {issues.map((issue) => (
-                <li key={issue.id}>
-                  <Link
-                    href={`/projects/${project.id}?issue=${issue.id}`}
-                    className="block rounded-2xl border border-border bg-card p-4 text-sm"
-                  >
-                    <p className="font-medium">
-                      {issue.issueKey} · {issue.title}
-                    </p>
-                    <p className="text-muted-foreground">
-                      {issue.type} · {issue.priority} · {issue.statusName}
-                      {issue.assigneeName ? ` · ${issue.assigneeName}` : ""}
-                      {issue.isBlocked ? " · Blocked" : ""}
-                    </p>
-                  </Link>
-                </li>
-              ))}
-            </ul>
+            <DataTable
+              tableId={`project-issues-${project.id}`}
+              rows={issuesWithProgress}
+              getRowKey={(row) => row.id}
+              emptyTitle="No issues yet"
+              emptyDescription="Create an issue to start tracking work in this project."
+              enableSearch={false}
+              columns={[
+                {
+                  key: "issue",
+                  header: "Issue",
+                  hideable: false,
+                  render: (row) => (
+                    <Link href={projectIssueHref(project.id, row.id, currentSearch)} className="font-medium underline">
+                      {row.parentId ? "↳ " : ""}
+                      {row.issueKey} · {row.title}
+                    </Link>
+                  ),
+                  sortValue: (row) => row.issueKey,
+                },
+                {
+                  key: "type",
+                  header: "Type",
+                  render: (row) => issueTypeLabel(row.type),
+                },
+                {
+                  key: "priority",
+                  header: "Priority",
+                  render: (row) => <Badge>{issuePriorityLabel(row.priority)}</Badge>,
+                },
+                {
+                  key: "status",
+                  header: "Status",
+                  render: (row) => <Badge>{row.statusName}</Badge>,
+                },
+                {
+                  key: "assignee",
+                  header: "Assignee",
+                  render: (row) => row.assigneeName ?? "Not assigned",
+                },
+                {
+                  key: "progress",
+                  header: "Progress",
+                  render: (row) =>
+                    row.totalDescendants > 0 ? (
+                      <IssueProgressMeter
+                        compact
+                        progress={{
+                          totalDescendants: row.totalDescendants,
+                          completedDescendants: row.completedDescendants,
+                          incompleteDescendants: row.totalDescendants - row.completedDescendants,
+                          percent: row.progressPercent,
+                        }}
+                      />
+                    ) : row.parentId ? (
+                      "Child issue"
+                    ) : (
+                      "—"
+                    ),
+                },
+              ]}
+            />
           )}
         </>
       ) : null}
@@ -332,7 +415,7 @@ async function ProjectDetailContent({
                 className="flex items-center justify-between rounded-2xl border border-border bg-card p-4 text-sm"
               >
                 <span>
-                  {member.name} · {member.role}
+                  {member.name} · {projectRoleLabel(member.role)}
                 </span>
                 {manage ? (
                   <RemoveMemberButton projectId={project.id} userId={member.userId} />
@@ -353,7 +436,7 @@ async function ProjectDetailContent({
               <ul className="mt-3 space-y-2 text-sm">
                 {statuses.map((status) => (
                   <li key={status.id}>
-                    {status.name} · {status.category}
+                    {status.name} · {workflowCategoryLabel(status.category)}
                   </li>
                 ))}
               </ul>
@@ -372,18 +455,45 @@ async function ProjectDetailContent({
           projectId={project.id}
           issue={drawer.issue}
           statuses={statuses.map((status) => ({ id: status.id, label: status.name }))}
-          parents={parents.map((parent) => ({
+          parents={drawer.parents.map((parent) => ({
             id: parent.id,
             label: `${parent.issueKey} · ${parent.title}`,
           }))}
           assignees={userOptions}
-          childrenIssues={drawer.children}
+          childTree={drawer.childTree}
+          progress={drawer.progress}
+          ancestors={drawer.ancestors}
+          linkableIssues={drawer.linkableIssues}
+          childAccess={Object.fromEntries(
+            hierarchy.rows.map((row) => [
+              row.id,
+              {
+                canEdit: canUpdateIssue(access.user, memberRole, row),
+                canAssign: canAssignIssue(access.user, memberRole),
+                canDelete: canDeleteIssue(access.user, memberRole),
+              },
+            ]),
+          )}
+          canCreate={canCreateIssue(access.user, memberRole)}
           comments={drawer.comments}
           activity={drawer.activity}
           canEdit={canUpdateIssue(access.user, memberRole, drawer.issue)}
           canAssign={canAssignIssue(access.user, memberRole)}
           canDelete={canDeleteIssue(access.user, memberRole)}
           canComment={canCommentOnIssue(access.user, memberRole)}
+          canTrackTime={canTrackOwnTime(access.user)}
+          runningIssueId={runningTimer?.issueId ?? null}
+          today={today}
+          timezone={timezone}
+          dateFormat={dateFormat}
+          timeEntries={drawer.timeEntries.map((entry) => ({
+            id: entry.id,
+            employeeName: entry.employeeName,
+            durationMinutes: entry.durationMinutes,
+            status: entry.status,
+            source: entry.source,
+            startedAt: entry.startedAt.toISOString(),
+          }))}
         />
       ) : null}
     </section>
@@ -398,7 +508,7 @@ export default function ProjectDetailPage({
   searchParams: SearchParams;
 }) {
   return (
-    <Suspense fallback={<p className="text-sm text-muted">Loading project...</p>}>
+    <Suspense fallback={<PageSkeleton />}>
       <ProjectDetailContent params={params} searchParams={searchParams} />
     </Suspense>
   );

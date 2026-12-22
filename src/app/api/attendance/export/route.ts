@@ -2,10 +2,15 @@ import { listAttendanceAdminRows } from "@/db/queries/attendance";
 import { getEmployeeByUserId, listManagerLinks } from "@/db/queries/employees";
 import { toAttendanceCsv } from "@/lib/attendance-csv";
 import { canExportAttendance, visibleAttendanceEmployeeIds } from "@/lib/attendance-scope";
+import { clientKeyFromRequest, consumeRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 import { getCurrentUser } from "@/lib/session";
 import { attendanceListQuerySchema } from "@/lib/validators/attendance";
 
 export async function GET(request: Request) {
+  const limited = consumeRateLimit(clientKeyFromRequest(request, "attendance-export"), 30, 60_000);
+  if (!limited.allowed) {
+    return rateLimitResponse(limited.retryAfterMs);
+  }
   const user = await getCurrentUser();
   if (!user) {
     return new Response("Unauthorized", { status: 401 });

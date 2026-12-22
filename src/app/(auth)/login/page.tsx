@@ -1,9 +1,31 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { LoginForm } from "@/components/auth/login-form";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
+import { getCurrentUser } from "@/lib/session";
 
-export default function LoginPage() {
+export const instant = false;
+
+function safeNextPath(nextPath: string | string[] | undefined) {
+  const value = Array.isArray(nextPath) ? nextPath[0] : nextPath;
+  if (!value || !value.startsWith("/") || value.startsWith("//")) {
+    return "/";
+  }
+  return value;
+}
+
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ next?: string | string[] }>;
+}) {
+  const user = await getCurrentUser();
+  if (user) {
+    const params = await searchParams;
+    redirect(safeNextPath(params.next));
+  }
+
   return (
     <main className="relative flex min-h-full flex-1 items-center justify-center bg-background px-4 py-12">
       <div className="absolute right-4 top-4">

@@ -6,6 +6,12 @@ import {
   WORK_LOCATIONS,
 } from "@/lib/hrms-constants";
 
+const optionalDate = z
+  .string()
+  .trim()
+  .transform((value) => (value.length === 0 ? null : value))
+  .pipe(z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable());
+
 const optionalUuid = z
   .string()
   .trim()
@@ -34,13 +40,24 @@ export const employeeWriteSchema = z.object({
   departmentId: optionalUuid,
   designationId: optionalUuid,
   managerId: optionalUuid,
+  secondaryManagerId: optionalUuid,
   joiningDate: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/, "Enter a valid joining date."),
+  confirmationDate: optionalDate,
+  probationEndDate: optionalDate,
   employmentType: z.enum(EMPLOYMENT_TYPES),
   employmentStatus: z.enum(EMPLOYMENT_STATUSES),
   workLocation: z.enum(WORK_LOCATIONS),
+  legalEntityId: optionalUuid,
+  officeId: optionalUuid,
+  businessUnitId: optionalUuid,
+  costCenterId: optionalUuid,
+  jobGradeId: optionalUuid,
+  jobLevelId: optionalUuid,
 });
+
+export type EmployeeWriteInput = z.infer<typeof employeeWriteSchema>;
 
 export const employeeSelfUpdateSchema = z.object({
   phone: optionalText,
@@ -52,7 +69,11 @@ export const employeeListQuerySchema = z.object({
   designationId: z.string().uuid().optional(),
   managerId: z.string().uuid().optional(),
   employmentStatus: z.enum(EMPLOYMENT_STATUSES).optional(),
+  employmentType: z.enum(EMPLOYMENT_TYPES).optional(),
   workLocation: z.enum(WORK_LOCATIONS).optional(),
+  officeId: z.string().uuid().optional(),
+  joinedFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  joinedTo: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   page: z.coerce.number().int().min(1).optional().default(1),
 });
 
@@ -64,6 +85,7 @@ export const departmentWriteSchema = z.object({
     .max(240)
     .transform((value) => (value.length === 0 ? null : value)),
   headEmployeeId: optionalUuid,
+  parentDepartmentId: optionalUuid,
 });
 
 export const designationWriteSchema = z.object({

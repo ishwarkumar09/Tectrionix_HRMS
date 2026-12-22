@@ -1,7 +1,8 @@
 import { BreakHistory } from "@/components/attendance/break-history";
 import { attendanceStatusLabel } from "@/lib/attendance-constants";
-import { formatMinutes } from "@/lib/attendance-dates";
+import { formatDate, formatDurationMinutes } from "@/lib/format";
 import { formatInOrganizationTimezone } from "@/lib/organization-format";
+import { checkInSourceLabel } from "@/lib/status-labels";
 
 type SessionRow = {
   id: string;
@@ -24,6 +25,7 @@ export function AttendanceDayDetail({
   workedMinutes,
   sessions,
   breaks,
+  dateFormat,
 }: {
   workDate: string;
   timezone: string;
@@ -31,14 +33,15 @@ export function AttendanceDayDetail({
   workedMinutes?: number;
   sessions: SessionRow[];
   breaks: BreakRow[];
+  dateFormat?: string;
 }) {
   return (
     <article className="rounded-2xl border border-border bg-card p-5">
-      <h2 className="text-sm font-medium text-muted">Day detail · {workDate}</h2>
+      <h2 className="text-sm font-medium text-muted">Day detail · {formatDate(workDate, dateFormat)}</h2>
       <p className="mt-2 text-sm text-muted-foreground">
         {status ? attendanceStatusLabel(status) : "No attendance record"}
         {typeof workedMinutes === "number"
-          ? ` · Worked ${formatMinutes(workedMinutes)}`
+          ? ` · Worked ${formatDurationMinutes(workedMinutes)}`
           : ""}
       </p>
       <h3 className="mt-4 text-sm font-medium">Sessions</h3>
@@ -63,7 +66,7 @@ export function AttendanceDayDetail({
                     })
                   : "Open"}
               </span>
-              <span className="font-medium">{session.checkInSource}</span>
+              <span className="font-medium">{checkInSourceLabel(session.checkInSource)}</span>
             </li>
           ))}
         </ul>

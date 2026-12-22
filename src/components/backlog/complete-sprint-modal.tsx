@@ -3,7 +3,9 @@
 import { FormEvent, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { completeSprintAction } from "@/actions/sprints/sprints";
+import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
+import { FormError } from "@/components/ui/field";
 
 type HistoryIssue = {
   id: string;
@@ -48,14 +50,19 @@ export function CompleteSprintModal({
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="rounded-lg border border-border px-3 py-2 text-sm"
-      >
+      <Button variant="secondary" onClick={() => setOpen(true)}>
         Complete sprint
-      </button>
-      <Dialog open={open} title={`Complete ${sprintName}`} onClose={() => setOpen(false)}>
+      </Button>
+      <Dialog
+        open={open}
+        title={`Complete ${sprintName}`}
+        description="Review completed and unfinished issues before closing this sprint."
+        onClose={() => {
+          if (!pending) {
+            setOpen(false);
+          }
+        }}
+      >
         <form onSubmit={onSubmit} className="space-y-4">
           <section>
             <h3 className="text-sm font-medium">Completed issues ({completed.length})</h3>
@@ -105,14 +112,15 @@ export function CompleteSprintModal({
                 : "Next planned sprint (none available)"}
             </label>
           </fieldset>
-          <button
-            type="submit"
-            disabled={pending}
-            className="rounded-lg bg-primary px-4 py-2 text-sm text-primary-foreground"
-          >
-            {pending ? "Completing..." : "Complete sprint"}
-          </button>
-          {error ? <p className="text-sm text-danger">{error}</p> : null}
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" disabled={pending} onClick={() => setOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" loading={pending}>
+              {pending ? "Completing..." : "Complete sprint"}
+            </Button>
+          </div>
+          <FormError message={error} />
         </form>
       </Dialog>
     </>

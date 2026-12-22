@@ -1,46 +1,97 @@
 "use client";
 
-import { useState } from "react";
-import { Menu, Search } from "lucide-react";
-import { LogoutButton } from "@/components/auth/logout-button";
+import { useState, useSyncExternalStore } from "react";
+import { Menu, PanelLeftClose, PanelLeftOpen, Search, X } from "lucide-react";
 import { CommandPalette } from "@/components/layout/command-palette";
 import { NotificationMenu } from "@/components/layout/notification-menu";
 import { SidebarNav } from "@/components/layout/sidebar-nav";
+import { UserMenu } from "@/components/layout/user-menu";
+import { IconButton } from "@/components/ui/icon-button";
+import { HeaderAttendance } from "@/components/attendance/header-attendance";
+import { RunningTimerIndicator } from "@/components/time-tracking/running-timer-indicator";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
+import type { AttendanceUiState } from "@/lib/attendance-state";
 import type { NavItem } from "@/lib/navigation";
+
+const SIDEBAR_KEY = "tectrionix-sidebar-collapsed";
+
+function subscribeSidebar(listener: () => void) {
+  window.addEventListener("storage", listener);
+  window.addEventListener("tectrionix-sidebar", listener);
+  return () => {
+    window.removeEventListener("storage", listener);
+    window.removeEventListener("tectrionix-sidebar", listener);
+  };
+}
 
 type AppShellProps = {
   organizationName: string;
   userName: string;
+  canManageSettings: boolean;
   items: NavItem[];
   notifications: Array<{
     id: string;
     title: string;
     message: string;
     readAt: Date | null;
+    href?: string;
   }>;
+  runningTimer?: {
+    issueKey: string;
+    issueTitle: string;
+    projectId: string;
+    issueId: string;
+    startedAt: string;
+  } | null;
+  attendanceState?: AttendanceUiState | null;
   children: React.ReactNode;
 };
 
 export function AppShell({
   organizationName,
   userName,
+  canManageSettings,
   items,
   notifications,
+  runningTimer,
+  attendanceState,
   children,
 }: AppShellProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const collapsed = useSyncExternalStore(
+    subscribeSidebar,
+    () => window.localStorage.getItem(SIDEBAR_KEY) === "true",
+    () => false,
+  );
+
+  function toggleCollapsed() {
+    window.localStorage.setItem(SIDEBAR_KEY, String(!collapsed));
+    window.dispatchEvent(new Event("tectrionix-sidebar"));
+  }
 
   return (
-    <div className="flex min-h-full flex-1 bg-background">
-      <aside className="hidden w-64 shrink-0 border-r border-border bg-header lg:flex lg:flex-col">
-        <div className="border-b border-border px-4 py-4">
-          <p className="text-sm font-medium text-muted">{organizationName}</p>
-          <p className="text-base font-semibold text-foreground">Work platform</p>
+    <div className="flex h-dvh overflow-hidden bg-background">
+      <aside
+        suppressHydrationWarning
+        className={`hidden h-full shrink-0 border-r border-border bg-header transition-[width] duration-200 lg:flex lg:flex-col ${
+          collapsed ? "w-[4.5rem]" : "w-64"
+        }`}
+      >
+        <div className="flex h-14 items-center justify-between border-b border-border px-3">
+          {collapsed ? (
+            <p className="w-full text-center text-sm font-semibold" suppressHydrationWarning>
+              T
+            </p>
+          ) : (
+            <div className="min-w-0" suppressHydrationWarning>
+              <p className="truncate text-xs font-medium text-muted">{organizationName}</p>
+              <p className="truncate text-sm font-semibold text-foreground">Work platform</p>
+            </div>
+          )}
         </div>
-        <div className="flex-1 overflow-y-auto p-3">
-          <SidebarNav items={items} />
+        <div className="flex-1 overflow-y-auto p-2">
+          <SidebarNav items={items} collapsed={collapsed} />
         </div>
       </aside>
 
@@ -49,15 +100,18 @@ export function AppShell({
           <button
             type="button"
             aria-label="Close navigation"
-            className="absolute inset-0 bg-black/50"
+            className="dialog-backdrop absolute inset-0 bg-black/50"
             onClick={() => setMobileOpen(false)}
           />
-          <aside className="relative z-10 flex h-full w-72 flex-col border-r border-border bg-header">
-            <div className="border-b border-border px-4 py-4">
-              <p className="text-sm font-medium text-muted">{organizationName}</p>
-              <p className="text-base font-semibold text-foreground">
-                Work platform
-              </p>
+          <aside className="drawer-panel relative z-10 flex h-full w-72 flex-col border-r border-border bg-header">
+            <div className="flex h-14 items-center justify-between border-b border-border px-4">
+              <div>
+                <p className="text-xs font-medium text-muted">{organizationName}</p>
+                <p className="text-sm font-semibold text-foreground">Work platform</p>
+              </div>
+              <IconButton label="Close navigation" onClick={() => setMobileOpen(false)}>
+                <X className="h-4 w-4" />
+              </IconButton>
             </div>
             <div className="flex-1 overflow-y-auto p-3">
               <SidebarNav items={items} onNavigate={() => setMobileOpen(false)} />
@@ -66,49 +120,53 @@ export function AppShell({
         </div>
       ) : null}
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="border-b border-border bg-header">
-          <div className="flex items-center justify-between gap-3 px-4 py-3 lg:px-6">
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border lg:hidden"
-                aria-label="Open navigation"
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border bg-header px-4 lg:px-6">
+          <div className="flex items-center gap-2">
+            <span className="lg:hidden">
+              <IconButton
+                label="Open navigation"
                 onClick={() => setMobileOpen(true)}
               >
                 <Menu className="h-4 w-4" />
-              </button>
-              <div>
-                <p className="text-sm font-medium text-muted">{organizationName}</p>
-                <p className="text-sm font-semibold text-foreground">{userName}</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setPaletteOpen(true)}
-                className="inline-flex h-9 items-center gap-2 rounded-lg border border-border bg-card px-3 text-sm text-muted-foreground hover:bg-background"
+              </IconButton>
+            </span>
+            <span className="hidden lg:inline-flex">
+              <IconButton
+                label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+                onClick={toggleCollapsed}
               >
-                <Search className="h-4 w-4" />
-                <span className="hidden sm:inline">Search</span>
-                <kbd className="hidden rounded border border-border px-1.5 text-xs sm:inline">
-                  Ctrl K
-                </kbd>
-              </button>
-              <NotificationMenu items={notifications} />
-              <ThemeToggle />
-              <LogoutButton />
+                {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
+              </IconButton>
+            </span>
+            <div className="hidden min-w-0 sm:block">
+              <p className="truncate text-sm font-semibold text-foreground">{organizationName}</p>
             </div>
           </div>
+          <div className="flex min-w-0 items-center gap-2">
+            {attendanceState ? <HeaderAttendance state={attendanceState} /> : null}
+            <button
+              type="button"
+              aria-label="Search"
+              onClick={() => setPaletteOpen(true)}
+              className="inline-flex h-9 w-9 items-center justify-center gap-2 rounded-lg border border-border bg-card text-sm text-muted-foreground hover:bg-hover sm:w-auto sm:px-3"
+            >
+              <Search className="h-4 w-4" />
+              <span className="hidden sm:inline">Search</span>
+              <kbd className="hidden rounded border border-border px-1.5 text-xs sm:inline">
+                ⌘K
+              </kbd>
+            </button>
+            {runningTimer ? <RunningTimerIndicator {...runningTimer} /> : null}
+            <NotificationMenu items={notifications} />
+            <ThemeToggle />
+            <UserMenu userName={userName} canManageSettings={canManageSettings} />
+          </div>
         </header>
-        <main className="flex-1 px-4 py-6 lg:px-6">{children}</main>
+        <main className="page-enter min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-6 lg:px-6">{children}</main>
       </div>
 
-      <CommandPalette
-        items={items}
-        open={paletteOpen}
-        onOpenChange={setPaletteOpen}
-      />
+      <CommandPalette items={items} open={paletteOpen} onOpenChange={setPaletteOpen} />
     </div>
   );
 }

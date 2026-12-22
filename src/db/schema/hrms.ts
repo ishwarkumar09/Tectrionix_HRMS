@@ -11,6 +11,14 @@ import {
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import { user } from "./auth";
+import {
+  businessUnits,
+  costCenters,
+  jobGrades,
+  jobLevels,
+  legalEntities,
+  offices,
+} from "./organization";
 
 export const departments = pgTable(
   "departments",
@@ -18,6 +26,10 @@ export const departments = pgTable(
     id: uuid("id").defaultRandom().primaryKey(),
     name: text("name").notNull(),
     description: text("description"),
+    parentDepartmentId: uuid("parent_department_id").references(
+      (): AnyPgColumn => departments.id,
+      { onDelete: "set null" },
+    ),
     headEmployeeId: uuid("head_employee_id").references(
       (): AnyPgColumn => employees.id,
       { onDelete: "set null" },
@@ -30,7 +42,10 @@ export const departments = pgTable(
       .defaultNow()
       .notNull(),
   },
-  (table) => [uniqueIndex("departments_name_uidx").on(table.name)],
+  (table) => [
+    uniqueIndex("departments_name_uidx").on(table.name),
+    index("departments_parent_department_id_idx").on(table.parentDepartmentId),
+  ],
 );
 
 export const designations = pgTable(
@@ -77,10 +92,34 @@ export const employees = pgTable(
     managerId: uuid("manager_id").references((): AnyPgColumn => employees.id, {
       onDelete: "set null",
     }),
+    secondaryManagerId: uuid("secondary_manager_id").references(
+      (): AnyPgColumn => employees.id,
+      { onDelete: "set null" },
+    ),
     joiningDate: date("joining_date", { mode: "string" }).notNull(),
+    confirmationDate: date("confirmation_date", { mode: "string" }),
+    probationEndDate: date("probation_end_date", { mode: "string" }),
     employmentType: text("employment_type").notNull(),
     employmentStatus: text("employment_status").default("ACTIVE").notNull(),
     workLocation: text("work_location").default("OFFICE").notNull(),
+    legalEntityId: uuid("legal_entity_id").references(() => legalEntities.id, {
+      onDelete: "set null",
+    }),
+    officeId: uuid("office_id").references(() => offices.id, {
+      onDelete: "set null",
+    }),
+    businessUnitId: uuid("business_unit_id").references(() => businessUnits.id, {
+      onDelete: "set null",
+    }),
+    costCenterId: uuid("cost_center_id").references(() => costCenters.id, {
+      onDelete: "set null",
+    }),
+    jobGradeId: uuid("job_grade_id").references(() => jobGrades.id, {
+      onDelete: "set null",
+    }),
+    jobLevelId: uuid("job_level_id").references(() => jobLevels.id, {
+      onDelete: "set null",
+    }),
     avatarUrl: text("avatar_url"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
@@ -97,16 +136,52 @@ export const employees = pgTable(
     index("employees_designation_id_idx").on(table.designationId),
     index("employees_manager_id_idx").on(table.managerId),
     index("employees_employment_status_idx").on(table.employmentStatus),
+    index("employees_office_id_idx").on(table.officeId),
+    index("employees_legal_entity_id_idx").on(table.legalEntityId),
+    index("employees_joining_date_idx").on(table.joiningDate),
+  ],
+);
+
+export const orgTeams = pgTable(
+  "org_teams",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    name: text("name").notNull(),
+    departmentId: uuid("department_id").references(() => departments.id, {
+      onDelete: "set null",
+    }),
+    leadEmployeeId: uuid("lead_employee_id").references(
+      (): AnyPgColumn => employees.id,
+      { onDelete: "set null" },
+    ),
+    isActive: boolean("is_active").default(true).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("org_teams_name_uidx").on(table.name),
+    index("org_teams_department_id_idx").on(table.departmentId),
   ],
 );
 
 export const departmentsRelations = relations(departments, ({ one, many }) => ({
+  parentDepartment: one(departments, {
+    fields: [departments.parentDepartmentId],
+    references: [departments.id],
+    relationName: "department_parent",
+  }),
+  childDepartments: many(departments, { relationName: "department_parent" }),
   headEmployee: one(employees, {
     fields: [departments.headEmployeeId],
     references: [employees.id],
   }),
   employees: many(employees),
   designations: many(designations),
+  teams: many(orgTeams),
 }));
 
 export const designationsRelations = relations(designations, ({ one, many }) => ({
@@ -135,5 +210,21 @@ export const employeesRelations = relations(employees, ({ one, many }) => ({
     references: [employees.id],
     relationName: "employee_manager",
   }),
+  secondaryManager: one(employees, {
+    fields: [employees.secondaryManagerId],
+    references: [employees.id],
+    relationName: "employee_secondary_manager",
+  }),
   reports: many(employees, { relationName: "employee_manager" }),
+}));
+
+export const orgTeamsRelations = relations(orgTeams, ({ one }) => ({
+  department: one(departments, {
+    fields: [orgTeams.departmentId],
+    references: [departments.id],
+  }),
+  leadEmployee: one(employees, {
+    fields: [orgTeams.leadEmployeeId],
+    references: [employees.id],
+  }),
 }));

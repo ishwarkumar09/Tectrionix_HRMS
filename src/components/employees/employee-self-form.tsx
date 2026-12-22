@@ -2,6 +2,8 @@
 
 import { FormEvent, useState, useTransition } from "react";
 import { updateOwnEmployeeProfileAction } from "@/actions/employees/employees";
+import { Button } from "@/components/ui/button";
+import { Field, FormError, FormSuccess, Input } from "@/components/ui/field";
 
 export function EmployeeSelfForm({ phone }: { phone: string }) {
   const [pending, startTransition] = useTransition();
@@ -29,29 +31,14 @@ export function EmployeeSelfForm({ phone }: { phone: string }) {
       onSubmit={onSubmit}
       className="space-y-4 rounded-2xl border border-border bg-card p-5"
     >
-      <label className="block space-y-2 text-sm font-medium">
-        Phone
-        <input
-          name="phone"
-          defaultValue={phone}
-          className="w-full rounded-lg border border-input-border bg-input px-3 py-2 text-sm outline-none ring-foreground focus:ring-2"
-        />
-      </label>
-      {error ? (
-        <p className="rounded-lg bg-danger-bg px-3 py-2 text-sm text-danger" role="alert">
-          {error}
-        </p>
-      ) : null}
-      {message ? (
-        <p className="rounded-lg border border-border px-3 py-2 text-sm">{message}</p>
-      ) : null}
-      <button
-        type="submit"
-        disabled={pending}
-        className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-60"
-      >
+      <Field label="Phone" htmlFor="phone">
+        <Input id="phone" name="phone" defaultValue={phone} />
+      </Field>
+      <FormError message={error} />
+      <FormSuccess message={message} />
+      <Button type="submit" loading={pending}>
         {pending ? "Saving..." : "Save profile"}
-      </button>
+      </Button>
     </form>
   );
 }

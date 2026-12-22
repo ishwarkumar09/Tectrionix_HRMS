@@ -7,54 +7,119 @@ import {
   setDepartmentActiveAction,
   updateDepartmentAction,
 } from "@/actions/employees/departments";
-
-const fieldClass =
-  "w-full rounded-lg border border-input-border bg-input px-3 py-2 text-sm outline-none ring-foreground focus:ring-2";
+import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
+import { Field, FormError, Input, Select } from "@/components/ui/field";
 
 type Option = { id: string; label: string };
 
-export function DepartmentCreateForm({ heads }: { heads: Option[] }) {
-  return <DepartmentForm heads={heads} />;
+export function DepartmentCreateForm({
+  heads,
+  parents = [],
+}: {
+  heads: Option[];
+  parents?: Option[];
+}) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <>
+      <Button onClick={() => setOpen(true)}>Create department</Button>
+      <Dialog
+        open={open}
+        title="Create department"
+        description="Add a department and optional department head."
+        onClose={() => setOpen(false)}
+      >
+        <DepartmentForm
+          heads={heads}
+          parents={parents}
+          onSuccess={() => setOpen(false)}
+          onCancel={() => setOpen(false)}
+        />
+      </Dialog>
+    </>
+  );
 }
 
 export function DepartmentEditForm({
   departmentId,
   heads,
+  parents = [],
   defaults,
 }: {
   departmentId: string;
   heads: Option[];
-  defaults: { name: string; description: string; headEmployeeId: string };
+  parents?: Option[];
+  defaults: {
+    name: string;
+    description: string;
+    headEmployeeId: string;
+    parentDepartmentId: string;
+  };
 }) {
+  const [open, setOpen] = useState(false);
+
   return (
-    <DepartmentForm
-      departmentId={departmentId}
-      heads={heads}
-      defaults={defaults}
-    />
+    <>
+      <Button variant="secondary" size="sm" onClick={() => setOpen(true)}>
+        Edit
+      </Button>
+      <Dialog
+        open={open}
+        title="Edit department"
+        description="Update the department name, description, or head."
+        onClose={() => setOpen(false)}
+      >
+        <DepartmentForm
+          departmentId={departmentId}
+          heads={heads}
+          parents={parents}
+          defaults={defaults}
+          onSuccess={() => setOpen(false)}
+          onCancel={() => setOpen(false)}
+        />
+      </Dialog>
+    </>
   );
 }
 
 function DepartmentForm({
   departmentId,
   heads,
+  parents = [],
   defaults,
+  onSuccess,
+  onCancel,
 }: {
   departmentId?: string;
   heads: Option[];
-  defaults?: { name: string; description: string; headEmployeeId: string };
+  parents?: Option[];
+  defaults?: {
+    name: string;
+    description: string;
+    headEmployeeId: string;
+    parentDepartmentId: string;
+  };
+  onSuccess: () => void;
+  onCancel: () => void;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
+  const nameId = departmentId ? `edit-department-name-${departmentId}` : "department-name";
+  const descriptionId = departmentId
+    ? `edit-department-description-${departmentId}`
+    : "department-description";
+  const headId = departmentId ? `edit-department-head-${departmentId}` : "department-head";
+  const parentId = departmentId
+    ? `edit-department-parent-${departmentId}`
+    : "department-parent";
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const form = event.currentTarget;
-    const formData = new FormData(form);
+    const formData = new FormData(event.currentTarget);
     setError(null);
-    setMessage(null);
 
     startTransition(async () => {
       const result = departmentId
@@ -64,60 +129,54 @@ function DepartmentForm({
         setError(result.error);
         return;
       }
-      setMessage(departmentId ? "Department updated." : "Department created.");
-      if (!departmentId) {
-        form.reset();
-      }
+      onSuccess();
       router.refresh();
     });
   }
 
   return (
-    <form
-      onSubmit={onSubmit}
-      className="space-y-3 rounded-2xl border border-border bg-card p-5"
-    >
-      <h2 className="text-sm font-medium">
-        {departmentId ? "Edit department" : "Create department"}
-      </h2>
-      <input
-        name="name"
-        required
-        defaultValue={defaults?.name}
-        placeholder="Department name"
-        className={fieldClass}
-      />
-      <input
-        name="description"
-        defaultValue={defaults?.description}
-        placeholder="Description"
-        className={fieldClass}
-      />
-      <select
-        name="headEmployeeId"
-        defaultValue={defaults?.headEmployeeId ?? ""}
-        className={fieldClass}
-      >
-        <option value="">No department head</option>
-        {heads.map((head) => (
-          <option key={head.id} value={head.id}>
-            {head.label}
-          </option>
-        ))}
-      </select>
-      {error ? (
-        <p className="text-sm text-danger" role="alert">
-          {error}
-        </p>
-      ) : null}
-      {message ? <p className="text-sm">{message}</p> : null}
-      <button
-        type="submit"
-        disabled={pending}
-        className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-60"
-      >
-        {pending ? "Saving..." : departmentId ? "Save department" : "Create department"}
-      </button>
+    <form onSubmit={onSubmit} className="space-y-4">
+      <Field label="Department name" htmlFor={nameId} required>
+        <Input id={nameId} name="name" required defaultValue={defaults?.name} />
+      </Field>
+      <Field label="Description" htmlFor={descriptionId}>
+        <Input id={descriptionId} name="description" defaultValue={defaults?.description} />
+      </Field>
+      <Field label="Parent department" htmlFor={parentId}>
+        <Select
+          id={parentId}
+          name="parentDepartmentId"
+          defaultValue={defaults?.parentDepartmentId ?? ""}
+        >
+          <option value="">No parent department</option>
+          {parents
+            .filter((parent) => parent.id !== departmentId)
+            .map((parent) => (
+              <option key={parent.id} value={parent.id}>
+                {parent.label}
+              </option>
+            ))}
+        </Select>
+      </Field>
+      <Field label="Department head" htmlFor={headId}>
+        <Select id={headId} name="headEmployeeId" defaultValue={defaults?.headEmployeeId ?? ""}>
+          <option value="">No department head</option>
+          {heads.map((head) => (
+            <option key={head.id} value={head.id}>
+              {head.label}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <FormError message={error} />
+      <div className="flex justify-end gap-2">
+        <Button variant="secondary" disabled={pending} onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button type="submit" loading={pending}>
+          {pending ? "Saving..." : departmentId ? "Save department" : "Create department"}
+        </Button>
+      </div>
     </form>
   );
 }
@@ -133,18 +192,18 @@ export function DepartmentActiveToggle({
   const [pending, startTransition] = useTransition();
 
   return (
-    <button
-      type="button"
-      disabled={pending}
+    <Button
+      variant="secondary"
+      size="sm"
+      loading={pending}
       onClick={() =>
         startTransition(async () => {
           await setDepartmentActiveAction(departmentId, !isActive);
           router.refresh();
         })
       }
-      className="rounded-lg border border-border px-3 py-1.5 text-sm disabled:opacity-60"
     >
       {isActive ? "Deactivate" : "Activate"}
-    </button>
+    </Button>
   );
 }

@@ -3,22 +3,21 @@
 import { FormEvent, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { submitCorrectionAction } from "@/actions/attendance/corrections";
-
-const fieldClass =
-  "w-full rounded-lg border border-input-border bg-input px-3 py-2 text-sm outline-none ring-foreground focus:ring-2";
+import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
+import { Field, FormError, Input, Textarea } from "@/components/ui/field";
 
 export function CorrectionRequestForm({ defaultDate }: { defaultDate: string }) {
   const router = useRouter();
+  const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
     const formData = new FormData(form);
     setError(null);
-    setMessage(null);
     startTransition(async () => {
       const result = await submitCorrectionAction(formData);
       if (!result.success) {
@@ -26,51 +25,58 @@ export function CorrectionRequestForm({ defaultDate }: { defaultDate: string }) 
         return;
       }
       form.reset();
-      setMessage("Correction request submitted.");
+      setOpen(false);
       router.refresh();
     });
   }
 
   return (
-    <form onSubmit={onSubmit} className="space-y-3 rounded-2xl border border-border bg-card p-5">
-      <h2 className="text-sm font-medium text-muted">Request a correction</h2>
-      <label className="block text-sm">
-        Work date
-        <input
-          type="date"
-          name="workDate"
-          required
-          defaultValue={defaultDate}
-          className={`${fieldClass} mt-1`}
-        />
-      </label>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="block text-sm">
-          Requested check-in
-          <input type="time" name="checkInTime" className={`${fieldClass} mt-1`} />
-        </label>
-        <label className="block text-sm">
-          Requested check-out
-          <input type="time" name="checkOutTime" className={`${fieldClass} mt-1`} />
-        </label>
-      </div>
-      <label className="block text-sm">
-        Reason
-        <textarea name="reason" required minLength={5} className={`${fieldClass} mt-1`} />
-      </label>
-      <button
-        type="submit"
-        disabled={pending}
-        className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-60"
+    <>
+      <Button onClick={() => setOpen(true)}>Request correction</Button>
+      <Dialog
+        open={open}
+        title="Request a correction"
+        description="Submit corrected check-in or check-out times for review."
+        onClose={() => setOpen(false)}
       >
-        {pending ? "Submitting..." : "Submit correction"}
-      </button>
-      {error ? (
-        <p className="rounded-lg bg-danger-bg px-3 py-2 text-sm text-danger" role="alert">
-          {error}
-        </p>
-      ) : null}
-      {message ? <p className="text-sm text-muted-foreground">{message}</p> : null}
-    </form>
+        <form onSubmit={onSubmit} className="space-y-4">
+          <Field label="Work date" htmlFor="workDate" required>
+            <Input id="workDate" type="date" name="workDate" required defaultValue={defaultDate} />
+          </Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Requested check-in" htmlFor="checkInTime">
+              <Input id="checkInTime" type="time" name="checkInTime" />
+            </Field>
+            <Field label="Requested check-out" htmlFor="checkOutTime">
+              <Input id="checkOutTime" type="time" name="checkOutTime" />
+            </Field>
+          </div>
+          <Field label="Reason" htmlFor="reason" required>
+            <Textarea id="reason" name="reason" required minLength={5} />
+          </Field>
+          <Field
+            label="Supporting attachment"
+            htmlFor="correction-attachment"
+            hint="Required when the attendance policy asks for evidence. PDF, JPEG, PNG, or WebP."
+          >
+            <Input
+              id="correction-attachment"
+              name="attachment"
+              type="file"
+              accept=".pdf,image/jpeg,image/png,image/webp"
+            />
+          </Field>
+          <FormError message={error} />
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" disabled={pending} onClick={() => setOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" loading={pending}>
+              {pending ? "Submitting..." : "Submit correction"}
+            </Button>
+          </div>
+        </form>
+      </Dialog>
+    </>
   );
 }

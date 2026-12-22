@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { attendanceStatusLabel } from "@/lib/attendance-constants";
 import { listMonthGrid, shiftMonth } from "@/lib/attendance-dates";
+import { formatMonth } from "@/lib/format";
 
 type CalendarDay = {
   workDate: string;
@@ -50,7 +51,7 @@ export function AttendanceCalendar({
         >
           Previous
         </Link>
-        <h2 className="text-sm font-medium text-muted">{month}</h2>
+        <h2 className="text-sm font-medium text-muted">{formatMonth(month)}</h2>
         <Link
           href={href({ month: shiftMonth(month, 1), date: undefined })}
           className="text-sm underline"

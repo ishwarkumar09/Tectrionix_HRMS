@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import {
@@ -29,12 +29,21 @@ import {
 import { getLocalWorkDate, zonedLocalToUtc } from "@/lib/attendance-dates";
 import { writeAuditLog } from "@/lib/audit";
 import { isLoginAllowedStatus, type EmploymentStatus } from "@/lib/hrms-constants";
-import { requireAuth } from "@/lib/permissions";
+import { hasPermission, requireAuth } from "@/lib/permissions";
+import {
+  isAllowedDocumentMime,
+  MAX_DOCUMENT_BYTES,
+  saveWorkforceAttachment,
+} from "@/lib/document-storage";
 import {
   correctionReviewSchema,
   correctionSubmitSchema,
 } from "@/lib/validators/attendance";
 import { recomputeAttendanceRecord } from "@/services/attendance/recompute";
+import {
+  notifyCorrectionReviewed,
+  notifyCorrectionSubmitted,
+} from "@/services/notifications/events";
 
 function revalidateCorrections(employeeId: string) {
   revalidatePath("/");
@@ -110,6 +119,28 @@ export async function submitCorrectionAction(
       parsed.data.workDate,
     );
 
+    let attachmentStorageKey: string | null = null;
+    let attachmentFileName: string | null = null;
+    let attachmentMimeType: string | null = null;
+    const file = formData.get("attachment");
+    if (file instanceof File && file.size > 0) {
+      if (file.size > MAX_DOCUMENT_BYTES) {
+        return fail("Attachments must be 10 MB or smaller.");
+      }
+      if (!isAllowedDocumentMime(file.type)) {
+        return fail("Attachments must be PDF, JPEG, PNG, or WebP.");
+      }
+      attachmentStorageKey = await saveWorkforceAttachment({
+        employeeId: employee.id,
+        fileName: file.name,
+        bytes: Buffer.from(await file.arrayBuffer()),
+      });
+      attachmentFileName = file.name;
+      attachmentMimeType = file.type;
+    } else if (policy.requireCorrectionAttachment) {
+      return fail("This policy requires a supporting attachment.");
+    }
+
     const [created] = await db
       .insert(attendanceCorrectionRequests)
       .values({
@@ -120,6 +151,10 @@ export async function submitCorrectionAction(
         requestedCheckOutAt,
         reason: parsed.data.reason,
         status: "PENDING",
+        approvalStage: "MANAGER",
+        attachmentStorageKey,
+        attachmentFileName,
+        attachmentMimeType,
       })
       .returning({ id: attendanceCorrectionRequests.id });
 
@@ -134,6 +169,12 @@ export async function submitCorrectionAction(
         requestedCheckOutAt: requestedCheckOutAt?.toISOString() ?? null,
         reason: parsed.data.reason,
       },
+    });
+    await notifyCorrectionSubmitted({
+      employeeId: employee.id,
+      employeeName: `${employee.firstName} ${employee.lastName}`,
+      requestId: created.id,
+      workDate: parsed.data.workDate,
     });
 
     revalidateCorrections(employee.id);
@@ -165,7 +206,7 @@ export async function cancelCorrectionAction(
       .where(
         and(
           eq(attendanceCorrectionRequests.id, request.id),
-          eq(attendanceCorrectionRequests.status, "PENDING"),
+          inArray(attendanceCorrectionRequests.status, ["PENDING", "PENDING_HR"]),
         ),
       );
 
@@ -205,7 +246,7 @@ export async function reviewCorrectionAction(
     if (!request) {
       return fail("Correction request not found.");
     }
-    if (request.status !== "PENDING") {
+    if (request.status !== "PENDING" && request.status !== "PENDING_HR") {
       return fail("Only pending correction requests can be reviewed.");
     }
 
@@ -228,7 +269,44 @@ export async function reviewCorrectionAction(
       return fail("You are not allowed to review this correction request.");
     }
 
+    if (
+      request.status === "PENDING_HR" &&
+      !hasPermission(user, "attendance.manage")
+    ) {
+      return fail("HR approval is required for this correction request.");
+    }
+
+    const reviewPolicy =
+      (await getAttendancePolicyForEmployee(employee.id, request.workDate)) ??
+      (await getDefaultAttendancePolicy());
+    const needsHr =
+      (reviewPolicy?.correctionApprovalLevels ?? 1) > 1 &&
+      request.status === "PENDING" &&
+      parsed.data.decision === "APPROVED" &&
+      !hasPermission(user, "attendance.manage");
+
     const now = new Date();
+
+    if (needsHr) {
+      await db
+        .update(attendanceCorrectionRequests)
+        .set({
+          status: "PENDING_HR",
+          approvalStage: "HR",
+          reviewerId: user.id,
+          reviewedAt: now,
+          reviewComment: parsed.data.reviewComment,
+          updatedAt: now,
+        })
+        .where(
+          and(
+            eq(attendanceCorrectionRequests.id, request.id),
+            eq(attendanceCorrectionRequests.status, "PENDING"),
+          ),
+        );
+      revalidateCorrections(employee.id);
+      return ok({ id: request.id });
+    }
 
     if (parsed.data.decision === "REJECTED") {
       await db
@@ -243,7 +321,7 @@ export async function reviewCorrectionAction(
         .where(
           and(
             eq(attendanceCorrectionRequests.id, request.id),
-            eq(attendanceCorrectionRequests.status, "PENDING"),
+            inArray(attendanceCorrectionRequests.status, ["PENDING", "PENDING_HR"]),
           ),
         );
 
@@ -259,6 +337,12 @@ export async function reviewCorrectionAction(
         },
       });
 
+      await notifyCorrectionReviewed({
+        employeeUserId: employee.userId,
+        requestId: request.id,
+        workDate: request.workDate,
+        decision: "REJECTED",
+      });
       revalidateCorrections(employee.id);
       return ok({ id: request.id });
     }
@@ -290,7 +374,7 @@ export async function reviewCorrectionAction(
         .where(
           and(
             eq(attendanceCorrectionRequests.id, request.id),
-            eq(attendanceCorrectionRequests.status, "PENDING"),
+            inArray(attendanceCorrectionRequests.status, ["PENDING", "PENDING_HR"]),
           ),
         )
         .returning({ id: attendanceCorrectionRequests.id });
@@ -370,6 +454,12 @@ export async function reviewCorrectionAction(
       return record.id;
     });
 
+    await notifyCorrectionReviewed({
+      employeeUserId: employee.userId,
+      requestId: request.id,
+      workDate: request.workDate,
+      decision: "APPROVED",
+    });
     await writeAuditLog({
       actorId: user.id,
       action: "attendance.correction_approved",

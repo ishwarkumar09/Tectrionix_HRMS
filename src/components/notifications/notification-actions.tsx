@@ -6,6 +6,7 @@ import {
   markAllNotificationsReadAction,
   markNotificationReadAction,
 } from "@/actions/notifications/notifications";
+import { Button } from "@/components/ui/button";
 
 export function MarkNotificationReadButton({
   notificationId,
@@ -15,19 +16,19 @@ export function MarkNotificationReadButton({
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   return (
-    <button
-      type="button"
-      disabled={pending}
+    <Button
+      variant="ghost"
+      size="sm"
+      loading={pending}
       onClick={() => {
         startTransition(async () => {
           await markNotificationReadAction(notificationId);
           router.refresh();
         });
       }}
-      className="text-sm underline"
     >
       Mark read
-    </button>
+    </Button>
   );
 }
 
@@ -35,18 +36,17 @@ export function MarkAllNotificationsReadButton() {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   return (
-    <button
-      type="button"
-      disabled={pending}
+    <Button
+      variant="secondary"
+      loading={pending}
       onClick={() => {
         startTransition(async () => {
           await markAllNotificationsReadAction();
           router.refresh();
         });
       }}
-      className="rounded-lg border border-border px-3 py-2 text-sm"
     >
-      Mark all read
-    </button>
+      {pending ? "Updating..." : "Mark all read"}
+    </Button>
   );
 }

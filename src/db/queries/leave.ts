@@ -6,10 +6,10 @@ import {
   employees,
   holidays,
   leaveBalanceTransactions,
+  leaveBlackoutDates,
   leavePolicies,
   leaveRequests,
   leaveTypes,
-  notifications,
 } from "@/db/schema";
 
 export async function listLeaveTypes(activeOnly = false) {
@@ -36,6 +36,12 @@ export async function listLeavePolicies() {
       allowNegativeBalance: leavePolicies.allowNegativeBalance,
       halfDayAllowed: leavePolicies.halfDayAllowed,
       requiresReason: leavePolicies.requiresReason,
+      minNoticeDays: leavePolicies.minNoticeDays,
+      maxDurationDays: leavePolicies.maxDurationDays,
+      sandwichPolicy: leavePolicies.sandwichPolicy,
+      probationRestricted: leavePolicies.probationRestricted,
+      requiresAttachment: leavePolicies.requiresAttachment,
+      approvalLevels: leavePolicies.approvalLevels,
       accrualType: leavePolicies.accrualType,
       effectiveFrom: leavePolicies.effectiveFrom,
       effectiveTo: leavePolicies.effectiveTo,
@@ -83,6 +89,8 @@ export async function listEmployeeLeaveBalances(employeeId: string, periodYear: 
       halfDayAllowed: leavePolicies.halfDayAllowed,
       requiresReason: leavePolicies.requiresReason,
       allowNegativeBalance: leavePolicies.allowNegativeBalance,
+      sandwichPolicy: leavePolicies.sandwichPolicy,
+      requiresAttachment: leavePolicies.requiresAttachment,
     })
     .from(employeeLeaveBalances)
     .innerJoin(leavePolicies, eq(employeeLeaveBalances.leavePolicyId, leavePolicies.id))
@@ -148,6 +156,8 @@ export async function listLeaveRequests(filters: {
       reviewerId: leaveRequests.reviewerId,
       reviewedAt: leaveRequests.reviewedAt,
       reviewComment: leaveRequests.reviewComment,
+      approvalStage: leaveRequests.approvalStage,
+      attachmentFileName: leaveRequests.attachmentFileName,
       createdAt: leaveRequests.createdAt,
       employeeCode: employees.employeeCode,
       firstName: employees.firstName,
@@ -186,12 +196,20 @@ export async function listOverlappingLeaveRequests(
     .where(
       and(
         eq(leaveRequests.employeeId, employeeId),
-        inArray(leaveRequests.status, ["PENDING", "APPROVED"]),
+        inArray(leaveRequests.status, ["PENDING", "PENDING_HR", "APPROVED"]),
       ),
     );
   return rows.filter(
     (row) => row.startDate <= endDate && startDate <= row.endDate,
   );
+}
+
+export async function listLeaveBlackouts(leavePolicyId?: string) {
+  return db
+    .select()
+    .from(leaveBlackoutDates)
+    .where(leavePolicyId ? eq(leaveBlackoutDates.leavePolicyId, leavePolicyId) : undefined)
+    .orderBy(asc(leaveBlackoutDates.startDate));
 }
 
 export async function listHolidays(from?: string, to?: string) {
@@ -209,6 +227,7 @@ export async function listHolidays(from?: string, to?: string) {
       holidayDate: holidays.holidayDate,
       scope: holidays.scope,
       departmentId: holidays.departmentId,
+      officeId: holidays.officeId,
       isOptional: holidays.isOptional,
       departmentName: departments.name,
     })
@@ -227,14 +246,7 @@ export async function listLeaveTransactions(employeeId: string) {
     .limit(50);
 }
 
-export async function listNotificationsForUser(userId: string, limit = 20) {
-  return db
-    .select()
-    .from(notifications)
-    .where(eq(notifications.userId, userId))
-    .orderBy(desc(notifications.createdAt))
-    .limit(limit);
-}
+export { listNotificationsForUser } from "@/db/queries/notifications";
 
 export async function listApprovedLeaveInRange(
   from: string,

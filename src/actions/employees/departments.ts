@@ -26,6 +26,7 @@ export async function createDepartmentAction(
       name: formData.get("name"),
       description: formData.get("description") ?? "",
       headEmployeeId: formData.get("headEmployeeId") ?? "",
+      parentDepartmentId: formData.get("parentDepartmentId") ?? "",
     });
     if (!parsed.success) {
       return fail(parsed.error.issues[0]?.message ?? "Invalid department.");
@@ -37,6 +38,12 @@ export async function createDepartmentAction(
         return fail("Choose a valid department head.");
       }
     }
+    if (parsed.data.parentDepartmentId) {
+      const parent = await getDepartmentById(parsed.data.parentDepartmentId);
+      if (!parent) {
+        return fail("Choose a valid parent department.");
+      }
+    }
 
     const [created] = await db
       .insert(departments)
@@ -44,6 +51,7 @@ export async function createDepartmentAction(
         name: parsed.data.name,
         description: parsed.data.description,
         headEmployeeId: parsed.data.headEmployeeId,
+        parentDepartmentId: parsed.data.parentDepartmentId,
       })
       .returning({ id: departments.id });
 
@@ -83,6 +91,7 @@ export async function updateDepartmentAction(
       name: formData.get("name"),
       description: formData.get("description") ?? "",
       headEmployeeId: formData.get("headEmployeeId") ?? "",
+      parentDepartmentId: formData.get("parentDepartmentId") ?? "",
     });
     if (!parsed.success) {
       return fail(parsed.error.issues[0]?.message ?? "Invalid department.");
@@ -94,6 +103,15 @@ export async function updateDepartmentAction(
         return fail("Choose a valid department head.");
       }
     }
+    if (parsed.data.parentDepartmentId === departmentId) {
+      return fail("A department cannot be its own parent.");
+    }
+    if (parsed.data.parentDepartmentId) {
+      const parent = await getDepartmentById(parsed.data.parentDepartmentId);
+      if (!parent) {
+        return fail("Choose a valid parent department.");
+      }
+    }
 
     await db
       .update(departments)
@@ -101,6 +119,7 @@ export async function updateDepartmentAction(
         name: parsed.data.name,
         description: parsed.data.description,
         headEmployeeId: parsed.data.headEmployeeId,
+        parentDepartmentId: parsed.data.parentDepartmentId,
         updatedAt: new Date(),
       })
       .where(eq(departments.id, departmentId));

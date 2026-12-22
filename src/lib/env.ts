@@ -10,6 +10,8 @@ const envSchema = z.object({
   SEED_ADMIN_EMAIL: z.string().email().optional(),
   SEED_ADMIN_PASSWORD: z.string().min(12).optional(),
   SEED_ADMIN_NAME: z.string().min(1).optional(),
+  SEED_DEMO_PASSWORD: z.string().min(12).optional(),
+  CRON_SECRET: z.string().min(16).optional(),
   NODE_ENV: z
     .enum(["development", "test", "production"])
     .default("development"),
@@ -26,6 +28,8 @@ function readEnv(): Env {
     SEED_ADMIN_EMAIL: process.env.SEED_ADMIN_EMAIL,
     SEED_ADMIN_PASSWORD: process.env.SEED_ADMIN_PASSWORD,
     SEED_ADMIN_NAME: process.env.SEED_ADMIN_NAME,
+    SEED_DEMO_PASSWORD: process.env.SEED_DEMO_PASSWORD,
+    CRON_SECRET: process.env.CRON_SECRET,
     NODE_ENV: process.env.NODE_ENV,
   });
 

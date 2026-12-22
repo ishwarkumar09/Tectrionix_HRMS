@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { PageSkeleton } from "@/components/ui/skeleton";
 import { AttendanceCalendar } from "@/components/attendance/attendance-calendar";
 import { AttendanceDayDetail } from "@/components/attendance/attendance-day-detail";
 import { AttendanceHistory } from "@/components/attendance/attendance-history";
@@ -16,7 +17,7 @@ import {
 import { getEmployeeByUserId } from "@/db/queries/employees";
 import { calendarDaysForMonth } from "@/lib/attendance-calendar";
 import { monthDateRange } from "@/lib/attendance-dates";
-import { getOrganizationWeekStartsOn } from "@/lib/organization";
+import { getOrganizationDateFormat, getOrganizationWeekStartsOn } from "@/lib/organization";
 import { requirePageAccess } from "@/lib/page-access";
 
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
@@ -57,12 +58,13 @@ async function MyAttendanceContent({
   }
 
   const raw = await searchParams;
-  const [snapshot, history, weekStartsOn] = await Promise.all([
+  const [snapshot, history, weekStartsOn, dateFormat] = await Promise.all([
     getTodayAttendanceSnapshot(employee.id),
     listAttendanceHistory(employee.id),
     getOrganizationWeekStartsOn(),
+    getOrganizationDateFormat(),
   ]);
-  const month = firstValue(raw.month) ?? snapshot?.workDate.slice(0, 7) ?? "2026-12";
+  const month = firstValue(raw.month) ?? snapshot?.workDate.slice(0, 7) ?? new Date().toISOString().slice(0, 7);
   const selectedDate = firstValue(raw.date);
   const range = monthDateRange(month);
   const monthRecords = await listAttendanceRecordsForRange(
@@ -85,6 +87,7 @@ async function MyAttendanceContent({
       <PageHeader
         title="My Attendance"
         description="Check in, take breaks, check out, and review attendance recorded from server time."
+        actions={<CorrectionRequestForm defaultDate={snapshot?.workDate ?? month + "-01"} />}
       />
       <AttendanceWidget user={access.user} />
       <article className="rounded-2xl border border-border bg-card p-5">
@@ -117,12 +120,13 @@ async function MyAttendanceContent({
           workedMinutes={dayDetail.record?.totalWorkedMinutes}
           sessions={dayDetail.sessions}
           breaks={dayDetail.breaks}
+          dateFormat={dateFormat}
         />
       ) : null}
-      <CorrectionRequestForm defaultDate={snapshot?.workDate ?? month + "-01"} />
       <AttendanceHistory
         rows={history}
         timezone={snapshot?.policy.timezone ?? "Asia/Kolkata"}
+        dateFormat={dateFormat}
       />
     </section>
   );
@@ -134,7 +138,7 @@ export default function MyAttendancePage({
   searchParams: SearchParams;
 }) {
   return (
-    <Suspense fallback={<p className="text-sm text-muted">Loading attendance...</p>}>
+    <Suspense fallback={<PageSkeleton />}>
       <MyAttendanceContent searchParams={searchParams} />
     </Suspense>
   );

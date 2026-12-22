@@ -16,6 +16,19 @@
   --header: #ffffff;
   --danger: #b91c1c;
   --danger-bg: #fef2f2;
+  --ring: #18181b;
+  --hover: #f4f4f5;
+  --sidebar-width: 16rem;
+  --sidebar-collapsed-width: 4.5rem;
+  --header-height: 3.5rem;
+  --control-height: 2.25rem;
+  --radius-sm: 0.5rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1rem;
+  --shadow-sm: 0 1px 2px rgb(9 9 11 / 0.06);
+  --duration-fast: 120ms;
+  --duration-base: 180ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .dark {
@@ -32,6 +45,9 @@
   --header: #18181b;
   --danger: #fca5a5;
   --danger-bg: #450a0a;
+  --ring: #fafafa;
+  --hover: #27272a;
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.35);
 }
 
 @theme inline {
@@ -48,12 +64,152 @@
   --color-header: var(--header);
   --color-danger: var(--danger);
   --color-danger-bg: var(--danger-bg);
+  --color-hover: var(--hover);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+}
+
+html {
+  scroll-behavior: smooth;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+}
+
+:focus-visible {
+  outline: 1px solid var(--ring);
+  outline-offset: 0;
+}
+
+input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="file"]):focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: none;
+  border-color: var(--foreground);
+}
+
+.ui-control {
+  height: var(--control-height);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--input-border);
+  background: var(--input);
+  padding: 0 0.75rem;
+  font-size: 0.875rem;
+  color: var(--foreground);
+}
+
+.ui-control:disabled,
+.ui-control[readonly] {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.page-enter {
+  animation: page-enter var(--duration-base) var(--ease-out);
+}
+
+.dialog-backdrop {
+  animation: fade-in var(--duration-fast) var(--ease-out);
+}
+
+.dialog-panel {
+  animation: dialog-in var(--duration-base) var(--ease-out);
+}
+
+.drawer-panel {
+  animation: drawer-in var(--duration-base) var(--ease-out);
+}
+
+.menu-panel {
+  animation: menu-in var(--duration-fast) var(--ease-out);
+}
+
+.skeleton-shimmer {
+  background: linear-gradient(
+    90deg,
+    var(--border) 0%,
+    var(--hover) 50%,
+    var(--border) 100%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+
+@keyframes page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes drawer-in {
+  from {
+    opacity: 0.6;
+    transform: translateX(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

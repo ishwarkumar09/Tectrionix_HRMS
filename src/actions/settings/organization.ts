@@ -57,7 +57,7 @@ export async function updateOrganizationSettingsAction(
       afterData: parsed.data,
     });
 
-    revalidatePath("/");
+    revalidatePath("/", "layout");
     revalidatePath("/settings");
 
     return ok({ id: updated.id });

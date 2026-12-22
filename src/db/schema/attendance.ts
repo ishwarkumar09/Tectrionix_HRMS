@@ -44,6 +44,17 @@ export const attendancePolicies = pgTable("attendance_policies", {
     .notNull()
     .default(DEFAULT_BREAK_POLICY),
   allowRemoteAttendance: boolean("allow_remote_attendance").default(true).notNull(),
+  overtimeEnabled: boolean("overtime_enabled").default(false).notNull(),
+  overtimeAfterMinutes: integer("overtime_after_minutes").default(0).notNull(),
+  minOvertimeMinutes: integer("min_overtime_minutes").default(30).notNull(),
+  overtimeRequiresApproval: boolean("overtime_requires_approval").default(true).notNull(),
+  flexibleSchedule: boolean("flexible_schedule").default(false).notNull(),
+  crossesMidnight: boolean("crosses_midnight").default(false).notNull(),
+  correctionApprovalLevels: integer("correction_approval_levels").default(1).notNull(),
+  requireCorrectionAttachment: boolean("require_correction_attachment")
+    .default(false)
+    .notNull(),
+  allowedIpCidrs: jsonb("allowed_ip_cidrs").$type<string[]>().notNull().default([]),
   isDefault: boolean("is_default").default(false).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true })
     .defaultNow()
@@ -93,6 +104,9 @@ export const attendanceRecords = pgTable(
     totalBreakMinutes: integer("total_break_minutes").default(0).notNull(),
     lateByMinutes: integer("late_by_minutes").default(0).notNull(),
     earlyLeaveByMinutes: integer("early_leave_by_minutes").default(0).notNull(),
+    overtimeMinutes: integer("overtime_minutes").default(0).notNull(),
+    shiftId: uuid("shift_id"),
+    workMode: text("work_mode").default("OFFICE").notNull(),
     source: text("source").default("WEB").notNull(),
     notes: text("notes"),
     createdAt: timestamp("created_at", { withTimezone: true })
@@ -187,6 +201,10 @@ export const attendanceCorrectionRequests = pgTable(
     }),
     reason: text("reason").notNull(),
     status: text("status").default("PENDING").notNull(),
+    approvalStage: text("approval_stage").default("MANAGER").notNull(),
+    attachmentStorageKey: text("attachment_storage_key"),
+    attachmentFileName: text("attachment_file_name"),
+    attachmentMimeType: text("attachment_mime_type"),
     reviewerId: uuid("reviewer_id").references(() => user.id, {
       onDelete: "set null",
     }),

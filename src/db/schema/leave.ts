@@ -59,6 +59,16 @@ export const leavePolicies = pgTable(
       .notNull(),
     halfDayAllowed: boolean("half_day_allowed").default(false).notNull(),
     requiresReason: boolean("requires_reason").default(true).notNull(),
+    minNoticeDays: integer("min_notice_days").default(0).notNull(),
+    maxDurationDays: numeric("max_duration_days", {
+      precision: 8,
+      scale: 2,
+      mode: "number",
+    }),
+    sandwichPolicy: boolean("sandwich_policy").default(false).notNull(),
+    probationRestricted: boolean("probation_restricted").default(false).notNull(),
+    requiresAttachment: boolean("requires_attachment").default(false).notNull(),
+    approvalLevels: integer("approval_levels").default(1).notNull(),
     accrualType: text("accrual_type").default("ANNUAL").notNull(),
     effectiveFrom: date("effective_from", { mode: "string" }).notNull(),
     effectiveTo: date("effective_to", { mode: "string" }),
@@ -140,6 +150,10 @@ export const leaveRequests = pgTable(
     halfDayPeriod: text("half_day_period"),
     reason: text("reason").notNull(),
     status: text("status").default("PENDING").notNull(),
+    approvalStage: text("approval_stage").default("MANAGER").notNull(),
+    attachmentStorageKey: text("attachment_storage_key"),
+    attachmentFileName: text("attachment_file_name"),
+    attachmentMimeType: text("attachment_mime_type"),
     reviewerId: uuid("reviewer_id").references(() => user.id, {
       onDelete: "set null",
     }),
@@ -169,6 +183,7 @@ export const holidays = pgTable(
     departmentId: uuid("department_id").references(() => departments.id, {
       onDelete: "set null",
     }),
+    officeId: uuid("office_id"),
     isOptional: boolean("is_optional").default(false).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
@@ -181,6 +196,23 @@ export const holidays = pgTable(
     index("holidays_date_idx").on(table.holidayDate),
     index("holidays_department_idx").on(table.departmentId),
   ],
+);
+
+export const leaveBlackoutDates = pgTable(
+  "leave_blackout_dates",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    leavePolicyId: uuid("leave_policy_id")
+      .notNull()
+      .references(() => leavePolicies.id, { onDelete: "cascade" }),
+    startDate: date("start_date", { mode: "string" }).notNull(),
+    endDate: date("end_date", { mode: "string" }).notNull(),
+    reason: text("reason").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [index("leave_blackout_dates_policy_idx").on(table.leavePolicyId)],
 );
 
 export const leaveBalanceTransactions = pgTable(
@@ -231,6 +263,7 @@ export const notifications = pgTable(
     message: text("message").notNull(),
     entityType: text("entity_type"),
     entityId: uuid("entity_id"),
+    dedupeKey: text("dedupe_key"),
     readAt: timestamp("read_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
@@ -238,11 +271,7 @@ export const notifications = pgTable(
   },
   (table) => [
     index("notifications_user_read_idx").on(table.userId, table.readAt),
-    uniqueIndex("notifications_user_type_entity_uidx").on(
-      table.userId,
-      table.type,
-      table.entityId,
-    ),
+    uniqueIndex("notifications_user_dedupe_uidx").on(table.userId, table.dedupeKey),
   ],
 );
 

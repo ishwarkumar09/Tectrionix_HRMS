@@ -4,12 +4,17 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { endBreakAction, startBreakAction } from "@/actions/attendance/breaks";
 import { checkInAction, checkOutAction } from "@/actions/attendance/check";
+import { Button } from "@/components/ui/button";
+import { FormError, Select } from "@/components/ui/field";
 import { BREAK_TYPE_LABELS, BREAK_TYPES } from "@/lib/attendance-break-policy";
+import { WORK_MODES, workModeLabel } from "@/lib/workforce-constants";
 
 export function AttendanceActions({
   state,
+  compact = false,
 }: {
   state: "NOT_CHECKED_IN" | "WORKING" | "ON_BREAK" | "CHECKED_OUT";
+  compact?: boolean;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -18,6 +23,10 @@ export function AttendanceActions({
   >(null);
   const [error, setError] = useState<string | null>(null);
   const [breakType, setBreakType] = useState<(typeof BREAK_TYPES)[number]>("SHORT");
+  const [workMode, setWorkMode] = useState<(typeof WORK_MODES)[number]>("OFFICE");
+  const breakFieldId = compact ? "header-break-type" : "break-type";
+  const workModeFieldId = compact ? "header-work-mode" : "work-mode";
+  const buttonSize = compact ? "sm" : "md";
 
   function run(
     actionName: "in" | "out" | "start-break" | "end-break",
@@ -37,79 +46,124 @@ export function AttendanceActions({
   }
 
   return (
-    <div className="space-y-3">
+    <div className={compact ? "flex items-center gap-2" : "space-y-3"}>
       <div className="flex flex-wrap items-center gap-2">
         {state === "NOT_CHECKED_IN" || state === "CHECKED_OUT" ? (
-          <button
-            type="button"
-            disabled={pending}
-            onClick={() => run("in", () => checkInAction())}
-            className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-60"
-          >
-            {pendingAction === "in" ? "Checking in..." : "Check in"}
-          </button>
+          <>
+            {compact ? null : (
+              <div className="w-44">
+                <label className="sr-only" htmlFor={workModeFieldId}>
+                  Work mode
+                </label>
+                <Select
+                  id={workModeFieldId}
+                  value={workMode}
+                  onChange={(event) =>
+                    setWorkMode(event.target.value as (typeof WORK_MODES)[number])
+                  }
+                  aria-label="Work mode"
+                >
+                  {WORK_MODES.map((mode) => (
+                    <option key={mode} value={mode}>
+                      {workModeLabel(mode)}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            )}
+            <Button
+              size={buttonSize}
+              className={compact ? "shrink-0 whitespace-nowrap" : undefined}
+              loading={pendingAction === "in"}
+              disabled={pending}
+              onClick={() =>
+                run("in", () => {
+                  const formData = new FormData();
+                  formData.set("workMode", compact ? "OFFICE" : workMode);
+                  return checkInAction(formData);
+                })
+              }
+            >
+              {pendingAction === "in" ? "Checking in..." : "Check in"}
+            </Button>
+          </>
         ) : null}
         {state === "WORKING" ? (
           <>
-            <select
-              value={breakType}
-              onChange={(event) =>
-                setBreakType(event.target.value as (typeof BREAK_TYPES)[number])
-              }
-              className="rounded-lg border border-input-border bg-input px-3 py-2 text-sm"
-              aria-label="Break type"
-            >
-              {BREAK_TYPES.map((type) => (
-                <option key={type} value={type}>
-                  {BREAK_TYPE_LABELS[type]}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              disabled={pending}
-              onClick={() =>
-                run("start-break", () => {
-                  const formData = new FormData();
-                  formData.set("breakType", breakType);
-                  return startBreakAction(formData);
-                })
-              }
-              className="rounded-lg border border-border px-4 py-2 text-sm disabled:opacity-60"
-            >
-              {pendingAction === "start-break" ? "Starting break..." : "Start break"}
-            </button>
-            <button
-              type="button"
+            {compact ? null : (
+              <>
+                <label className="sr-only" htmlFor={breakFieldId}>
+                  Break type
+                </label>
+                <div className="w-40">
+                  <Select
+                    id={breakFieldId}
+                    value={breakType}
+                    onChange={(event) =>
+                      setBreakType(event.target.value as (typeof BREAK_TYPES)[number])
+                    }
+                    aria-label="Break type"
+                  >
+                    {BREAK_TYPES.map((type) => (
+                      <option key={type} value={type}>
+                        {BREAK_TYPE_LABELS[type]}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+                <Button
+                  size={buttonSize}
+                  variant="secondary"
+                  loading={pendingAction === "start-break"}
+                  disabled={pending}
+                  onClick={() =>
+                    run("start-break", () => {
+                      const formData = new FormData();
+                      formData.set("breakType", breakType);
+                      return startBreakAction(formData);
+                    })
+                  }
+                >
+                  {pendingAction === "start-break" ? "Starting break..." : "Start break"}
+                </Button>
+              </>
+            )}
+            <Button
+              size={buttonSize}
+              variant="secondary"
+              className={compact ? "shrink-0 whitespace-nowrap" : undefined}
+              loading={pendingAction === "out"}
               disabled={pending}
               onClick={() => run("out", () => checkOutAction())}
-              className="rounded-lg border border-border px-4 py-2 text-sm disabled:opacity-60"
             >
               {pendingAction === "out" ? "Checking out..." : "Check out"}
-            </button>
+            </Button>
           </>
         ) : null}
         {state === "ON_BREAK" ? (
-          <button
-            type="button"
+          <Button
+            size={buttonSize}
+            className={compact ? "shrink-0 whitespace-nowrap" : undefined}
+            loading={pendingAction === "end-break"}
             disabled={pending}
             onClick={() => run("end-break", () => endBreakAction())}
-            className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-60"
           >
             {pendingAction === "end-break" ? "Ending break..." : "End break"}
-          </button>
+          </Button>
         ) : null}
       </div>
-      {state === "ON_BREAK" ? (
+      {state === "ON_BREAK" && !compact ? (
         <p className="text-sm text-muted-foreground">
           End the open break before checking out.
         </p>
       ) : null}
-      {error ? (
-        <p className="rounded-lg bg-danger-bg px-3 py-2 text-sm text-danger" role="alert">
+      {compact && error ? (
+        <p className="max-w-40 truncate text-xs text-danger" role="alert" title={error}>
           {error}
         </p>
-      ) : null}
+      ) : (
+        <FormError message={error} />
+      )}
     </div>
   );
 }

@@ -13,10 +13,12 @@ export function ThemeToggle() {
       aria-label={`Switch to ${nextTheme} mode`}
       title={`Switch to ${nextTheme} mode`}
       suppressHydrationWarning
-      className="inline-flex h-9 items-center gap-2 rounded-lg border border-border bg-card px-3 text-sm font-medium text-foreground hover:bg-background"
+      className="inline-flex h-9 w-9 items-center justify-center gap-2 rounded-lg border border-border bg-card text-sm font-medium text-foreground hover:bg-hover sm:w-auto sm:px-3"
     >
       {theme === "dark" ? <SunIcon /> : <MoonIcon />}
-      <span suppressHydrationWarning>{theme === "dark" ? "Light" : "Dark"}</span>
+      <span className="hidden sm:inline" suppressHydrationWarning>
+        {theme === "dark" ? "Light" : "Dark"}
+      </span>
     </button>
   );
 }

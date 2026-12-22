@@ -1,7 +1,11 @@
 import { Suspense } from "react";
+import { PageSkeleton } from "@/components/ui/skeleton";
 import Link from "next/link";
 import { BacklogBoard } from "@/components/backlog/backlog-board";
 import { SprintCreateForm } from "@/components/backlog/sprint-forms";
+import { ProjectCreateIssueAction } from "@/components/projects/project-create-issue-action";
+import { ProjectSectionNav } from "@/components/projects/project-section-nav";
+import { buttonClassName } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { getProjectById, getProjectMembership } from "@/db/queries/projects";
@@ -17,6 +21,8 @@ import {
   canMoveSprintIssues,
   canViewProject,
 } from "@/lib/project-access";
+import { getProjectHierarchySnapshot } from "@/db/queries/issue-hierarchy";
+import { attachHierarchyMeta } from "@/lib/issue-progress-view";
 
 async function BacklogContent({ params }: { params: Promise<{ id: string }> }) {
   const access = await requirePageAccess(["projects.read", "issues.read"]);
@@ -60,11 +66,17 @@ async function BacklogContent({ params }: { params: Promise<{ id: string }> }) {
     );
   }
 
-  const [sprints, issues, completed] = await Promise.all([
+  const [sprints, issues, completed, hierarchy] = await Promise.all([
     listProjectSprints(project.id),
     listProjectPlanningIssues(project.id),
     listCompletedSprints(project.id),
+    getProjectHierarchySnapshot(project.id),
   ]);
+  const planningIssues = attachHierarchyMeta(
+    issues,
+    hierarchy.childrenByParent,
+    hierarchy.progressById,
+  );
   const historyEntries = await Promise.all(
     completed.map(async (sprint) => [sprint.id, await listSprintHistory(sprint.id)] as const),
   );
@@ -77,18 +89,26 @@ async function BacklogContent({ params }: { params: Promise<{ id: string }> }) {
         title={`${project.name} backlog`}
         description={`${project.key} · Plan the active sprint, upcoming sprints, and remaining work.`}
         actions={
-          <Link
-            href={`/projects/${project.id}`}
-            className="rounded-lg border border-border px-3 py-2 text-sm"
-          >
-            Back to project
-          </Link>
+          <>
+            <ProjectCreateIssueAction
+              projectId={project.id}
+              user={access.user}
+              memberRole={memberRole}
+            />
+            {manage ? <SprintCreateForm projectId={project.id} /> : null}
+            <Link
+              href={`/projects/${project.id}`}
+              className={buttonClassName({ variant: "secondary" })}
+            >
+              Back to project
+            </Link>
+          </>
         }
       />
-      {manage ? <SprintCreateForm projectId={project.id} /> : null}
+      <ProjectSectionNav projectId={project.id} current="backlog" />
       <BacklogBoard
         projectId={project.id}
-        issues={issues}
+        issues={planningIssues}
         sprints={sprints}
         historyBySprint={historyBySprint}
         canManage={manage}
@@ -104,7 +124,7 @@ export default function ProjectBacklogPage({
   params: Promise<{ id: string }>;
 }) {
   return (
-    <Suspense fallback={<p className="text-sm text-muted">Loading backlog...</p>}>
+    <Suspense fallback={<PageSkeleton />}>
       <BacklogContent params={params} />
     </Suspense>
   );

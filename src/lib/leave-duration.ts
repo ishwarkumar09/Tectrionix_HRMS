@@ -10,6 +10,7 @@ export async function estimateLeaveDuration(input: {
   startDate: string;
   endDate: string;
   isHalfDay: boolean;
+  sandwichPolicy?: boolean;
 }) {
   const employee = await getEmployeeRecord(input.employeeId);
   const timezone = await getOrganizationTimezone();
@@ -23,6 +24,9 @@ export async function estimateLeaveDuration(input: {
       if (holiday.scope === "DEPARTMENT") {
         return holiday.departmentId === employee?.departmentId;
       }
+      if (holiday.scope === "LOCATION") {
+        return holiday.officeId === employee?.officeId;
+      }
       return true;
     })
     .map((holiday) => holiday.holidayDate);
@@ -34,5 +38,6 @@ export async function estimateLeaveDuration(input: {
     weekOffDays: normalizeWeekOffDays(policy?.weekOffDays),
     holidayDates,
     timezone: policy?.timezone ?? timezone,
+    sandwichPolicy: input.sandwichPolicy,
   });
 }

@@ -1,9 +1,13 @@
 import { Suspense } from "react";
-import Link from "next/link";
+import { PageSkeleton } from "@/components/ui/skeleton";
+import { Badge } from "@/components/ui/badge";
+import { buttonClassName } from "@/components/ui/button";
 import { DataTable } from "@/components/ui/data-table";
 import { EmptyState } from "@/components/ui/empty-state";
+import { filterControlClassName } from "@/components/ui/field";
 import { FilterBar } from "@/components/ui/filter-bar";
 import { PageHeader } from "@/components/ui/page-header";
+import { PersonCell } from "@/components/ui/avatar";
 import { listAttendanceAdminRows } from "@/db/queries/attendance";
 import { listActiveDepartments } from "@/db/queries/departments";
 import {
@@ -11,8 +15,9 @@ import {
   listEmployeeOptions,
   listManagerLinks,
 } from "@/db/queries/employees";
-import { attendanceStatusLabel } from "@/lib/attendance-constants";
-import { formatMinutes } from "@/lib/attendance-dates";
+import { ATTENDANCE_STATUSES, attendanceStatusLabel } from "@/lib/attendance-constants";
+import { formatDate, formatDurationMinutes } from "@/lib/format";
+import { getOrganizationDateFormat } from "@/lib/organization";
 import { visibleAttendanceEmployeeIds } from "@/lib/attendance-scope";
 import { employeeDisplayName } from "@/lib/hrms-constants";
 import { formatInOrganizationTimezone } from "@/lib/organization-format";
@@ -63,6 +68,7 @@ async function AttendanceReportsContent({
     links,
   );
   const timezone = await getOrganizationTimezone();
+  const dateFormat = await getOrganizationDateFormat();
   const [result, departments, employees] = await Promise.all([
     listAttendanceAdminRows({ ...filters, visibleIds }),
     listActiveDepartments(),
@@ -90,7 +96,7 @@ async function AttendanceReportsContent({
         actions={
           <a
             href={`/api/attendance/export?${queryString(1)}`}
-            className="rounded-lg border border-border px-3 py-2 text-sm"
+            className={buttonClassName({ variant: "secondary" })}
           >
             Export CSV
           </a>
@@ -102,24 +108,28 @@ async function AttendanceReportsContent({
             name="q"
             defaultValue={filters.q}
             placeholder="Search name or code"
-            className="w-full rounded-lg border border-input-border bg-input px-3 py-2 text-sm sm:max-w-xs"
+            aria-label="Search name or code"
+            className={`${filterControlClassName} w-full sm:max-w-xs`}
           />
           <input
             type="date"
             name="from"
             defaultValue={filters.from ?? ""}
-            className="rounded-lg border border-input-border bg-input px-3 py-2 text-sm"
+            aria-label="From date"
+            className={filterControlClassName}
           />
           <input
             type="date"
             name="to"
             defaultValue={filters.to ?? ""}
-            className="rounded-lg border border-input-border bg-input px-3 py-2 text-sm"
+            aria-label="To date"
+            className={filterControlClassName}
           />
           <select
             name="departmentId"
             defaultValue={filters.departmentId ?? ""}
-            className="rounded-lg border border-input-border bg-input px-3 py-2 text-sm"
+            aria-label="Department"
+            className={filterControlClassName}
           >
             <option value="">All departments</option>
             {departments.map((department) => (
@@ -131,7 +141,8 @@ async function AttendanceReportsContent({
           <select
             name="employeeId"
             defaultValue={filters.employeeId ?? ""}
-            className="rounded-lg border border-input-border bg-input px-3 py-2 text-sm"
+            aria-label="Employee"
+            className={filterControlClassName}
           >
             <option value="">All employees</option>
             {employees.map((employee) => (
@@ -143,40 +154,60 @@ async function AttendanceReportsContent({
           <select
             name="status"
             defaultValue={filters.status ?? ""}
-            className="rounded-lg border border-input-border bg-input px-3 py-2 text-sm"
+            aria-label="Status"
+            className={filterControlClassName}
           >
             <option value="">All statuses</option>
-            <option value="PRESENT">Present</option>
-            <option value="LATE">Late</option>
-            <option value="HALF_DAY">Half day</option>
-            <option value="PENDING">Pending</option>
+            {ATTENDANCE_STATUSES.map((status) => (
+              <option key={status} value={status}>
+                {attendanceStatusLabel(status)}
+              </option>
+            ))}
           </select>
-          <button type="submit" className="rounded-lg border border-border px-3 py-2 text-sm">
+          <button type="submit" className={buttonClassName({ variant: "secondary", className: "shrink-0" })}>
             Apply
           </button>
         </FilterBar>
       </form>
       <DataTable
+        tableId="attendance-reports"
         rows={result.rows}
         getRowKey={(row) => row.id}
         emptyTitle="No attendance records"
         emptyDescription="Records appear after employees check in."
+        enableSearch={false}
+        serverPagination={{
+          page: result.page,
+          totalPages,
+          total: result.total,
+          pageSize: result.pageSize,
+          previousHref:
+            result.page > 1 ? `/attendance/reports?${queryString(result.page - 1)}` : undefined,
+          nextHref:
+            result.page < totalPages
+              ? `/attendance/reports?${queryString(result.page + 1)}`
+              : undefined,
+        }}
         columns={[
-          { key: "date", header: "Work date", render: (row) => row.workDate },
+          { key: "date", header: "Work date", render: (row) => formatDate(row.workDate, dateFormat), sortValue: (row) => row.workDate },
           {
             key: "employee",
             header: "Employee",
-            render: (row) => `${row.employeeCode} · ${row.firstName} ${row.lastName}`,
+            hideable: false,
+            render: (row) => (
+              <PersonCell name={`${row.firstName} ${row.lastName}`} secondary={row.employeeCode} />
+            ),
+            sortValue: (row) => `${row.firstName} ${row.lastName}`,
           },
           {
             key: "department",
             header: "Department",
-            render: (row) => row.departmentName ?? "—",
+            render: (row) => row.departmentName ?? "Not assigned",
           },
           {
             key: "status",
             header: "Status",
-            render: (row) => attendanceStatusLabel(row.status),
+            render: (row) => <Badge>{attendanceStatusLabel(row.status)}</Badge>,
           },
           {
             key: "in",
@@ -188,35 +219,15 @@ async function AttendanceReportsContent({
                     minute: "2-digit",
                     hourCycle: "h23",
                   })
-                : "—",
+                : "Not available",
           },
           {
             key: "worked",
             header: "Worked",
-            render: (row) => formatMinutes(row.totalWorkedMinutes),
+            render: (row) => formatDurationMinutes(row.totalWorkedMinutes),
           },
         ]}
       />
-      <div className="flex items-center justify-between text-sm text-muted-foreground">
-        <p>
-          {result.total} record{result.total === 1 ? "" : "s"}
-        </p>
-        <div className="flex gap-2">
-          {result.page > 1 ? (
-            <Link href={`/attendance/reports?${queryString(result.page - 1)}`} className="underline">
-              Previous
-            </Link>
-          ) : null}
-          <span>
-            Page {result.page} of {totalPages}
-          </span>
-          {result.page < totalPages ? (
-            <Link href={`/attendance/reports?${queryString(result.page + 1)}`} className="underline">
-              Next
-            </Link>
-          ) : null}
-        </div>
-      </div>
     </section>
   );
 }
@@ -227,7 +238,7 @@ export default function AttendanceReportsPage({
   searchParams: SearchParams;
 }) {
   return (
-    <Suspense fallback={<p className="text-sm text-muted">Loading attendance reports...</p>}>
+    <Suspense fallback={<PageSkeleton />}>
       <AttendanceReportsContent searchParams={searchParams} />
     </Suspense>
   );

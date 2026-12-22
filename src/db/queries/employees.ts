@@ -4,8 +4,10 @@ import {
   count,
   desc,
   eq,
+  gte,
   ilike,
   inArray,
+  lte,
   or,
   type SQL,
 } from "drizzle-orm";
@@ -28,7 +30,11 @@ export type EmployeeListFilters = {
   designationId?: string;
   managerId?: string;
   employmentStatus?: string;
+  employmentType?: string;
   workLocation?: string;
+  officeId?: string;
+  joinedFrom?: string;
+  joinedTo?: string;
   page?: number;
   visibleIds?: Set<string> | null;
 };
@@ -124,8 +130,20 @@ export async function listEmployees(filters: EmployeeListFilters) {
   if (filters.employmentStatus) {
     conditions.push(eq(employees.employmentStatus, filters.employmentStatus));
   }
+  if (filters.employmentType) {
+    conditions.push(eq(employees.employmentType, filters.employmentType));
+  }
   if (filters.workLocation) {
     conditions.push(eq(employees.workLocation, filters.workLocation));
+  }
+  if (filters.officeId) {
+    conditions.push(eq(employees.officeId, filters.officeId));
+  }
+  if (filters.joinedFrom) {
+    conditions.push(gte(employees.joiningDate, filters.joinedFrom));
+  }
+  if (filters.joinedTo) {
+    conditions.push(lte(employees.joiningDate, filters.joinedTo));
   }
 
   const where = conditions.length > 0 ? and(...conditions) : undefined;
@@ -143,7 +161,9 @@ export async function listEmployees(filters: EmployeeListFilters) {
       lastName: employees.lastName,
       workEmail: employees.workEmail,
       employmentStatus: employees.employmentStatus,
+      employmentType: employees.employmentType,
       workLocation: employees.workLocation,
+      joiningDate: employees.joiningDate,
       departmentName: departments.name,
       designationName: designations.name,
     })
@@ -161,6 +181,53 @@ export async function listEmployees(filters: EmployeeListFilters) {
     page,
     pageSize: EMPLOYEE_PAGE_SIZE,
   };
+}
+
+export async function listEmployeesForExport(
+  filters: Omit<EmployeeListFilters, "page">,
+) {
+  const result = await listEmployees({ ...filters, page: 1 });
+  if (result.total <= EMPLOYEE_PAGE_SIZE) {
+    return result.rows;
+  }
+
+  const pages = Math.ceil(result.total / EMPLOYEE_PAGE_SIZE);
+  const rows = [...result.rows];
+  for (let page = 2; page <= pages; page += 1) {
+    const next = await listEmployees({ ...filters, page });
+    rows.push(...next.rows);
+  }
+  return rows;
+}
+
+export async function findPossibleDuplicateEmployees(input: {
+  firstName: string;
+  lastName: string;
+  workEmail: string;
+  phone: string | null;
+}) {
+  const conditions = [
+    eq(employees.workEmail, input.workEmail),
+    and(
+      ilike(employees.firstName, input.firstName),
+      ilike(employees.lastName, input.lastName),
+    )!,
+  ];
+  if (input.phone) {
+    conditions.push(eq(employees.phone, input.phone));
+  }
+
+  return db
+    .select({
+      id: employees.id,
+      employeeCode: employees.employeeCode,
+      firstName: employees.firstName,
+      lastName: employees.lastName,
+      workEmail: employees.workEmail,
+    })
+    .from(employees)
+    .where(or(...conditions))
+    .limit(5);
 }
 
 export async function getEmployeeDetail(id: string) {
@@ -243,6 +310,7 @@ export async function listOrgChartEmployees(visibleIds?: Set<string> | null) {
       lastName: employees.lastName,
       employeeCode: employees.employeeCode,
       employmentStatus: employees.employmentStatus,
+      departmentId: employees.departmentId,
       departmentName: departments.name,
       designationName: designations.name,
     })

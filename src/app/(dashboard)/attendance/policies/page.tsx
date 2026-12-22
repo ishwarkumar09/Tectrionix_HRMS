@@ -1,13 +1,13 @@
 import { Suspense } from "react";
-import Link from "next/link";
+import { PageSkeleton } from "@/components/ui/skeleton";
 import {
   AttendancePolicyAssignForm,
   AttendancePolicyForm,
 } from "@/components/attendance/policy-forms";
+import { DataTable } from "@/components/ui/data-table";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import {
-  getAttendancePolicyById,
   listAttendancePolicies,
   listPolicyAssignments,
 } from "@/db/queries/attendance";
@@ -17,17 +17,13 @@ import {
   normalizeBreakPolicy,
   normalizeWeekOffDays,
 } from "@/lib/attendance-break-policy";
+import { formatDate, formatDurationMinutes } from "@/lib/format";
 import { employeeDisplayName } from "@/lib/hrms-constants";
+import { getOrganizationDateFormat } from "@/lib/organization";
 import { listSupportedTimeZones } from "@/lib/organization-format";
 import { requirePageAccess } from "@/lib/page-access";
 
-type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
-
-async function AttendancePoliciesContent({
-  searchParams,
-}: {
-  searchParams: SearchParams;
-}) {
+async function AttendancePoliciesContent() {
   const access = await requirePageAccess(["attendance.manage"]);
   if (!access.allowed) {
     return (
@@ -41,108 +37,126 @@ async function AttendancePoliciesContent({
     );
   }
 
-  const editId = (await searchParams).edit;
-  const selectedId = Array.isArray(editId) ? editId[0] : editId;
-  const [policies, assignments, employees, departments, selected] = await Promise.all([
+  const [policies, assignments, employees, departments] = await Promise.all([
     listAttendancePolicies(),
     listPolicyAssignments(),
     listEmployeeOptions(),
     listActiveDepartments(),
-    selectedId ? getAttendancePolicyById(selectedId) : Promise.resolve(null),
   ]);
+  const dateFormat = await getOrganizationDateFormat();
   const timeZones = listSupportedTimeZones(policies.map((policy) => policy.timezone));
-  const breakPolicy = selected ? normalizeBreakPolicy(selected.breakPolicy) : null;
 
   return (
     <section className="space-y-6">
       <PageHeader
         title="Attendance Policies"
-        description="Configure work hours, breaks, week offs, and employee or department assignments."
+        description="Configure work hours, overtime, flexible or overnight shifts, IP allowlists, and employee or department assignments."
+        actions={
+          <>
+            <AttendancePolicyAssignForm
+              policies={policies.map((policy) => ({ id: policy.id, name: policy.name }))}
+              employees={employees.map((employee) => ({
+                id: employee.id,
+                label: `${employee.employeeCode} · ${employeeDisplayName(employee)}`,
+              }))}
+              departments={departments}
+            />
+            <AttendancePolicyForm timeZones={timeZones} />
+          </>
+        }
       />
-      <div className="grid gap-4 lg:grid-cols-2">
-        <AttendancePolicyForm
-          timeZones={timeZones}
-          policyId={selected?.id}
-          defaults={
-            selected && breakPolicy
-              ? {
-                  name: selected.name,
-                  timezone: selected.timezone,
-                  workStartTime: selected.workStartTime.slice(0, 5),
-                  workEndTime: selected.workEndTime.slice(0, 5),
-                  gracePeriodMinutes: selected.gracePeriodMinutes,
-                  requiredWorkMinutes: selected.requiredWorkMinutes,
-                  halfDayThresholdMinutes: selected.halfDayThresholdMinutes,
-                  weekOffDays: normalizeWeekOffDays(selected.weekOffDays),
+      <ul className="space-y-3">
+        {policies.map((policy) => {
+          const breakPolicy = normalizeBreakPolicy(policy.breakPolicy);
+          return (
+            <li
+              key={policy.id}
+              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card p-4 text-sm"
+            >
+              <div>
+                <p className="font-medium">
+                  {policy.name}
+                  {policy.isDefault ? " · Default" : ""}
+                </p>
+                <p className="text-muted-foreground">
+                  {policy.timezone} · {policy.workStartTime.slice(0, 5)}–
+                  {policy.workEndTime.slice(0, 5)} · {formatDurationMinutes(policy.requiredWorkMinutes)}
+                  {policy.overtimeEnabled ? " · Overtime on" : ""}
+                  {policy.flexibleSchedule ? " · Flexible" : ""}
+                  {policy.crossesMidnight ? " · Overnight" : ""}
+                </p>
+              </div>
+              <AttendancePolicyForm
+                timeZones={timeZones}
+                policyId={policy.id}
+                defaults={{
+                  name: policy.name,
+                  timezone: policy.timezone,
+                  workStartTime: policy.workStartTime.slice(0, 5),
+                  workEndTime: policy.workEndTime.slice(0, 5),
+                  gracePeriodMinutes: policy.gracePeriodMinutes,
+                  requiredWorkMinutes: policy.requiredWorkMinutes,
+                  halfDayThresholdMinutes: policy.halfDayThresholdMinutes,
+                  weekOffDays: normalizeWeekOffDays(policy.weekOffDays),
                   requireEndBreakBeforeCheckout:
                     breakPolicy.requireEndBreakBeforeCheckout,
                   unpaidBreakTypes: breakPolicy.unpaidBreakTypes,
                   maxBreakMinutes: breakPolicy.maxBreakMinutes,
-                  allowRemoteAttendance: selected.allowRemoteAttendance,
-                  isDefault: selected.isDefault,
-                }
-              : undefined
-          }
-        />
-        <AttendancePolicyAssignForm
-          policies={policies.map((policy) => ({ id: policy.id, name: policy.name }))}
-          employees={employees.map((employee) => ({
-            id: employee.id,
-            label: `${employee.employeeCode} · ${employeeDisplayName(employee)}`,
-          }))}
-          departments={departments}
-        />
-      </div>
-      <ul className="space-y-3">
-        {policies.map((policy) => (
-          <li
-            key={policy.id}
-            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card p-4 text-sm"
-          >
-            <div>
-              <p className="font-medium">
-                {policy.name}
-                {policy.isDefault ? " · Default" : ""}
-              </p>
-              <p className="text-muted-foreground">
-                {policy.timezone} · {policy.workStartTime.slice(0, 5)}–
-                {policy.workEndTime.slice(0, 5)} · {policy.requiredWorkMinutes} min
-              </p>
-            </div>
-            <Link href={`/attendance/policies?edit=${policy.id}`} className="underline">
-              Edit
-            </Link>
-          </li>
-        ))}
+                  allowRemoteAttendance: policy.allowRemoteAttendance,
+                  overtimeEnabled: policy.overtimeEnabled,
+                  overtimeAfterMinutes: policy.overtimeAfterMinutes,
+                  minOvertimeMinutes: policy.minOvertimeMinutes,
+                  overtimeRequiresApproval: policy.overtimeRequiresApproval,
+                  flexibleSchedule: policy.flexibleSchedule,
+                  crossesMidnight: policy.crossesMidnight,
+                  correctionApprovalLevels: policy.correctionApprovalLevels,
+                  requireCorrectionAttachment: policy.requireCorrectionAttachment,
+                  allowedIpCidrs: policy.allowedIpCidrs ?? [],
+                  isDefault: policy.isDefault,
+                }}
+              />
+            </li>
+          );
+        })}
       </ul>
-      <article className="rounded-2xl border border-border bg-card p-5">
-        <h2 className="text-sm font-medium text-muted">Current assignments</h2>
-        {assignments.length === 0 ? (
-          <p className="mt-3 text-sm text-muted-foreground">No policy assignments yet.</p>
-        ) : (
-          <ul className="mt-3 space-y-2 text-sm">
-            {assignments.map((assignment) => (
-              <li key={assignment.id}>
-                {assignment.employeeCode} · {assignment.firstName} {assignment.lastName} →{" "}
-                {assignment.policyName} ({assignment.effectiveFrom}
-                {assignment.effectiveTo ? ` to ${assignment.effectiveTo}` : ""})
-              </li>
-            ))}
-          </ul>
-        )}
-      </article>
+      <DataTable
+        tableId="attendance-policy-assignments"
+        rows={assignments}
+        getRowKey={(row) => row.id}
+        emptyTitle="No policy assignments yet"
+        emptyDescription="Assign a policy to an employee or department to see it here."
+        searchPlaceholder="Search assignments"
+        columns={[
+          {
+            key: "employee",
+            header: "Employee",
+            hideable: false,
+            render: (row) => `${row.firstName} ${row.lastName}`,
+            searchValue: (row) => `${row.firstName} ${row.lastName} ${row.employeeCode}`,
+          },
+          { key: "code", header: "Code", render: (row) => row.employeeCode, searchValue: (row) => row.employeeCode },
+          { key: "policy", header: "Policy", render: (row) => row.policyName, searchValue: (row) => row.policyName },
+          {
+            key: "from",
+            header: "Effective from",
+            render: (row) => formatDate(row.effectiveFrom, dateFormat),
+            sortValue: (row) => row.effectiveFrom,
+          },
+          {
+            key: "to",
+            header: "Effective to",
+            render: (row) => (row.effectiveTo ? formatDate(row.effectiveTo, dateFormat) : "Open"),
+          },
+        ]}
+      />
     </section>
   );
 }
 
-export default function AttendancePoliciesPage({
-  searchParams,
-}: {
-  searchParams: SearchParams;
-}) {
+export default function AttendancePoliciesPage() {
   return (
-    <Suspense fallback={<p className="text-sm text-muted">Loading policies...</p>}>
-      <AttendancePoliciesContent searchParams={searchParams} />
+    <Suspense fallback={<PageSkeleton />}>
+      <AttendancePoliciesContent />
     </Suspense>
   );
 }

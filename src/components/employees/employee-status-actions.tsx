@@ -3,7 +3,13 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { setEmployeeStatusAction } from "@/actions/employees/employees";
-import type { EmploymentStatus } from "@/lib/hrms-constants";
+import { Button } from "@/components/ui/button";
+import { ConfirmButton } from "@/components/ui/confirm-button";
+import { FormError } from "@/components/ui/field";
+import {
+  isInactiveEmploymentStatus,
+  type EmploymentStatus,
+} from "@/lib/hrms-constants";
 
 export function EmployeeStatusActions({
   employeeId,
@@ -15,7 +21,7 @@ export function EmployeeStatusActions({
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const inactive = status === "INACTIVE" || status === "TERMINATED";
+  const inactive = isInactiveEmploymentStatus(status);
 
   function update(next: EmploymentStatus) {
     setError(null);
@@ -33,40 +39,42 @@ export function EmployeeStatusActions({
     <div className="space-y-2">
       <div className="flex flex-wrap gap-2">
         {inactive ? (
-          <button
-            type="button"
-            disabled={pending}
-            onClick={() => update("ACTIVE")}
-            className="rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-foreground disabled:opacity-60"
-          >
+          <Button loading={pending} onClick={() => update("ACTIVE")}>
             Activate
-          </button>
+          </Button>
         ) : (
           <>
-            <button
-              type="button"
+            <ConfirmButton
+              label="Deactivate"
+              title="Deactivate this employee?"
+              description="The employee cannot sign in. Historical attendance, leave, and project records are retained."
+              confirmLabel="Deactivate"
+              destructive
               disabled={pending}
-              onClick={() => update("INACTIVE")}
-              className="rounded-lg border border-border px-3 py-2 text-sm disabled:opacity-60"
-            >
-              Deactivate
-            </button>
-            <button
-              type="button"
+              onConfirm={() => update("INACTIVE")}
+            />
+            <ConfirmButton
+              label="Mark resigned"
+              title="Mark this employee resigned?"
+              description="The employee cannot sign in. Historical records are retained."
+              confirmLabel="Mark resigned"
+              destructive
               disabled={pending}
-              onClick={() => update("TERMINATED")}
-              className="rounded-lg border border-border px-3 py-2 text-sm disabled:opacity-60"
-            >
-              Mark terminated
-            </button>
+              onConfirm={() => update("RESIGNED")}
+            />
+            <ConfirmButton
+              label="Mark terminated"
+              title="Mark this employee terminated?"
+              description="The employee cannot sign in. Historical records are retained."
+              confirmLabel="Mark terminated"
+              destructive
+              disabled={pending}
+              onConfirm={() => update("TERMINATED")}
+            />
           </>
         )}
       </div>
-      {error ? (
-        <p className="text-sm text-danger" role="alert">
-          {error}
-        </p>
-      ) : null}
+      <FormError message={error} />
     </div>
   );
 }

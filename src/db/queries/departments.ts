@@ -9,6 +9,7 @@ export async function listDepartments() {
       name: departments.name,
       description: departments.description,
       headEmployeeId: departments.headEmployeeId,
+      parentDepartmentId: departments.parentDepartmentId,
       isActive: departments.isActive,
       headFirstName: employees.firstName,
       headLastName: employees.lastName,

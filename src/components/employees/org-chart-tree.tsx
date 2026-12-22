@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { employeeDisplayName } from "@/lib/hrms-constants";
+import { employmentStatusLabel } from "@/lib/status-labels";
 
 export type OrgChartNode = {
   id: string;
@@ -8,6 +9,7 @@ export type OrgChartNode = {
   lastName: string;
   employeeCode: string;
   employmentStatus: string;
+  departmentId?: string | null;
   departmentName: string | null;
   designationName: string | null;
 };
@@ -80,7 +82,7 @@ function OrgChartItem({
           {employee.employeeCode}
           {employee.designationName ? ` · ${employee.designationName}` : ""}
           {employee.departmentName ? ` · ${employee.departmentName}` : ""}
-          {` · ${employee.employmentStatus}`}
+          {` · ${employmentStatusLabel(employee.employmentStatus)}`}
         </p>
       </Link>
       {reports.length > 0 ? (

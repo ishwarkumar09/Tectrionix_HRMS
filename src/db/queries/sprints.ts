@@ -23,6 +23,11 @@ export type SprintIssueRow = {
   storyPoints: number | null;
   isBlocked: boolean;
   rankOrder: string;
+  parentId?: string | null;
+  childCount?: number;
+  completedDescendants?: number;
+  totalDescendants?: number;
+  progressPercent?: number;
 };
 
 const sprintIssueSelect = {
@@ -39,6 +44,7 @@ const sprintIssueSelect = {
   storyPoints: issues.storyPoints,
   isBlocked: issues.isBlocked,
   rankOrder: issues.rankOrder,
+  parentId: issues.parentId,
 };
 
 export async function listProjectSprints(projectId: string) {

@@ -70,10 +70,19 @@ describe("employee validation", () => {
       departmentId: "",
       designationId: "",
       managerId: "",
+      secondaryManagerId: "",
       joiningDate: "2026-01-15",
+      confirmationDate: "",
+      probationEndDate: "",
       employmentType: "FULL_TIME",
       employmentStatus: "ACTIVE",
       workLocation: "HYBRID",
+      legalEntityId: "",
+      officeId: "",
+      businessUnitId: "",
+      costCenterId: "",
+      jobGradeId: "",
+      jobLevelId: "",
     });
 
     expect(parsed.success).toBe(true);

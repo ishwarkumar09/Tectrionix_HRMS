@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import {
@@ -20,6 +20,7 @@ import {
   getEmployeeLeaveBalance,
   getLeaveRequestById,
   getLeaveTypeById,
+  listLeaveBlackouts,
   listOverlappingLeaveRequests,
 } from "@/db/queries/leave";
 import { fail, ok, type ActionResult } from "@/lib/action-result";
@@ -30,11 +31,21 @@ import { canReviewLeaveRequest } from "@/lib/leave-access";
 import {
   canDeductBalance,
   computeAvailableBalance,
+  daysBetween,
   eachDate,
 } from "@/lib/leave-calculations";
+import {
+  isAllowedDocumentMime,
+  MAX_DOCUMENT_BYTES,
+  saveWorkforceAttachment,
+} from "@/lib/document-storage";
 import { currentLeaveYear } from "@/lib/leave-constants";
 import { estimateLeaveDuration } from "@/lib/leave-duration";
-import { writeNotification } from "@/lib/notifications";
+import { notificationDedupeKey, writeNotification } from "@/lib/notifications";
+import {
+  managerUserIdForEmployee,
+  notifyLeaveCancelled,
+} from "@/services/notifications/events";
 import { getOrganizationTimezone } from "@/lib/organization";
 import { hasPermission, requireAuth } from "@/lib/permissions";
 import { leaveApplySchema, leaveReviewSchema } from "@/lib/validators/leave";
@@ -275,13 +286,67 @@ export async function applyLeaveAction(
     if (policy.requiresReason && parsed.data.reason.length < 3) {
       return fail("Enter a reason for this leave request.");
     }
+    const timezone = await getOrganizationTimezone();
+    const today = getLocalWorkDate(new Date(), timezone);
+    if (
+      policy.minNoticeDays > 0 &&
+      daysBetween(today, parsed.data.startDate) < policy.minNoticeDays
+    ) {
+      return fail(`This leave type needs at least ${policy.minNoticeDays} days of notice.`);
+    }
+    if (
+      policy.probationRestricted &&
+      employee.probationEndDate &&
+      employee.probationEndDate >= parsed.data.startDate
+    ) {
+      return fail("This leave type is not available during probation.");
+    }
 
     const duration = await estimateLeaveDuration({
       employeeId: employee.id,
       startDate: parsed.data.startDate,
       endDate: parsed.data.endDate,
       isHalfDay: parsed.data.isHalfDay,
+      sandwichPolicy: policy.sandwichPolicy,
     });
+    if (
+      policy.maxDurationDays != null &&
+      duration > Number(policy.maxDurationDays)
+    ) {
+      return fail(`This leave type allows at most ${policy.maxDurationDays} days.`);
+    }
+    const blackouts = await listLeaveBlackouts(policy.id);
+    if (
+      blackouts.some(
+        (blackout) =>
+          blackout.startDate <= parsed.data.endDate &&
+          parsed.data.startDate <= blackout.endDate,
+      )
+    ) {
+      return fail("The selected dates fall in a leave blackout period.");
+    }
+
+    let attachmentStorageKey: string | null = null;
+    let attachmentFileName: string | null = null;
+    let attachmentMimeType: string | null = null;
+    const file = formData.get("attachment");
+    if (file instanceof File && file.size > 0) {
+      if (file.size > MAX_DOCUMENT_BYTES) {
+        return fail("Attachments must be 10 MB or smaller.");
+      }
+      if (!isAllowedDocumentMime(file.type)) {
+        return fail("Attachments must be PDF, JPEG, PNG, or WebP.");
+      }
+      attachmentStorageKey = await saveWorkforceAttachment({
+        employeeId: employee.id,
+        fileName: file.name,
+        bytes: Buffer.from(await file.arrayBuffer()),
+      });
+      attachmentFileName = file.name;
+      attachmentMimeType = file.type;
+    } else if (policy.requiresAttachment) {
+      return fail("This leave type requires a supporting attachment.");
+    }
     if (duration <= 0) {
       return fail("The selected dates do not include any working days.");
     }
@@ -324,6 +389,10 @@ export async function applyLeaveAction(
           halfDayPeriod: parsed.data.isHalfDay ? parsed.data.halfDayPeriod : null,
           reason: parsed.data.reason || "No reason provided",
           status,
+          approvalStage: "MANAGER",
+          attachmentStorageKey,
+          attachmentFileName,
+          attachmentMimeType,
         })
         .returning({ id: leaveRequests.id });
 
@@ -358,6 +427,7 @@ export async function applyLeaveAction(
           message: `${employee.firstName} ${employee.lastName} requested ${leaveType.name}.`,
           entityType: "leave_request",
           entityId: created.id,
+          dedupeKey: notificationDedupeKey("leave.submitted", created.id),
         });
       }
     }
@@ -394,12 +464,15 @@ export async function cancelLeaveAction(
     const timezone = await getOrganizationTimezone();
     const today = getLocalWorkDate(new Date(), timezone);
 
-    if (request.status === "PENDING") {
+    if (request.status === "PENDING" || request.status === "PENDING_HR") {
       await db
         .update(leaveRequests)
         .set({ status: "CANCELLED", updatedAt: new Date() })
         .where(
-          and(eq(leaveRequests.id, request.id), eq(leaveRequests.status, "PENDING")),
+          and(
+            eq(leaveRequests.id, request.id),
+            inArray(leaveRequests.status, ["PENDING", "PENDING_HR"]),
+          ),
         );
     } else if (request.status === "APPROVED" && request.startDate >= today) {
       await db.transaction(async (tx) => {
@@ -430,6 +503,11 @@ export async function cancelLeaveAction(
       beforeData: { status: request.status },
       afterData: { status: "CANCELLED" },
     });
+    await notifyLeaveCancelled({
+      managerUserId: await managerUserIdForEmployee(request.employeeId),
+      employeeName: `${employee.firstName} ${employee.lastName}`,
+      requestId: request.id,
+    });
 
     revalidateLeave(request.employeeId);
     return ok({ id: request.id });
@@ -456,7 +534,7 @@ export async function reviewLeaveAction(
     if (!request) {
       return fail("Leave request not found.");
     }
-    if (request.status !== "PENDING") {
+    if (request.status !== "PENDING" && request.status !== "PENDING_HR") {
       return fail("Only pending leave requests can be reviewed.");
     }
 
@@ -477,6 +555,25 @@ export async function reviewLeaveAction(
     ) {
       return fail("You are not allowed to review this leave request.");
     }
+    if (
+      request.status === "PENDING_HR" &&
+      !hasPermission(user, "leave.read_all") &&
+      !hasPermission(user, "leave.manage_policy")
+    ) {
+      return fail("HR approval is required for this leave request.");
+    }
+
+    const policy = await getActivePolicyForLeaveType(
+      request.leaveTypeId,
+      request.startDate,
+    );
+    const needsHr =
+      (policy?.approvalLevels ?? 1) > 1 &&
+      request.status === "PENDING" &&
+      parsed.data.decision === "APPROVED" &&
+      !hasPermission(user, "leave.read_all") &&
+      !hasPermission(user, "leave.manage_policy");
+    const nextStatus = needsHr ? "PENDING_HR" : parsed.data.decision;
 
     const year = currentLeaveYear(request.startDate);
     await ensureLeaveBalancesForEmployee(request.employeeId, year);
@@ -486,14 +583,18 @@ export async function reviewLeaveAction(
       const rows = await tx
         .update(leaveRequests)
         .set({
-          status: parsed.data.decision,
+          status: nextStatus,
+          approvalStage: needsHr ? "HR" : "COMPLETE",
           reviewerId: user.id,
           reviewedAt: now,
           reviewComment: parsed.data.reviewComment,
           updatedAt: now,
         })
         .where(
-          and(eq(leaveRequests.id, request.id), eq(leaveRequests.status, "PENDING")),
+          and(
+            eq(leaveRequests.id, request.id),
+            inArray(leaveRequests.status, ["PENDING", "PENDING_HR"]),
+          ),
         )
         .returning({ id: leaveRequests.id });
 
@@ -501,7 +602,7 @@ export async function reviewLeaveAction(
         return rows;
       }
 
-      if (parsed.data.decision === "APPROVED") {
+      if (nextStatus === "APPROVED") {
         await deductPaidLeave(tx, {
           requestId: request.id,
           employeeId: request.employeeId,
@@ -520,7 +621,7 @@ export async function reviewLeaveAction(
       return fail("This leave request was already reviewed.");
     }
 
-    if (parsed.data.decision === "APPROVED") {
+    if (nextStatus === "APPROVED") {
       await markAttendanceOnLeave(
         request.employeeId,
         request.startDate,
@@ -530,22 +631,33 @@ export async function reviewLeaveAction(
 
     await writeNotification({
       userId: employee.userId,
-      type: `leave.${parsed.data.decision.toLowerCase()}`,
-      title: `Leave ${parsed.data.decision.toLowerCase()}`,
-      message: `Your leave request for ${request.startDate} was ${parsed.data.decision.toLowerCase()}.`,
+      type: `leave.${nextStatus.toLowerCase()}`,
+      title: nextStatus === "PENDING_HR" ? "Leave pending HR" : `Leave ${nextStatus.toLowerCase()}`,
+      message:
+        nextStatus === "PENDING_HR"
+          ? `Your leave request for ${request.startDate} is waiting for HR approval.`
+          : `Your leave request for ${request.startDate} was ${nextStatus.toLowerCase()}.`,
       entityType: "leave_request",
       entityId: request.id,
+      dedupeKey: notificationDedupeKey(
+        `leave.${parsed.data.decision.toLowerCase()}`,
+        request.id,
+      ),
     });
 
     await writeAuditLog({
       actorId: user.id,
       action:
-        parsed.data.decision === "APPROVED" ? "leave.approved" : "leave.rejected",
+        nextStatus === "APPROVED"
+          ? "leave.approved"
+          : nextStatus === "PENDING_HR"
+            ? "leave.manager_approved"
+            : "leave.rejected",
       entityType: "leave_request",
       entityId: request.id,
-      beforeData: { status: "PENDING", duration: request.duration },
+      beforeData: { status: request.status, duration: request.duration },
       afterData: {
-        status: parsed.data.decision,
+        status: nextStatus,
         reviewComment: parsed.data.reviewComment,
       },
     });

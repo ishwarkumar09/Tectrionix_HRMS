@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { PageSkeleton } from "@/components/ui/skeleton";
 import { OrganizationSettingsForm } from "@/components/settings/organization-settings-form";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
@@ -52,9 +53,10 @@ async function SettingsContent() {
     <section className="space-y-6">
       <PageHeader
         title="Organization settings"
-        description={`Current timezone helper value: ${timezone}. These settings control how dates and weeks are displayed across the platform.`}
+        description={`Dates, times, and week start follow ${timezone}. These settings apply across attendance, leave, reports, and project work.`}
       />
       <OrganizationSettingsForm
+        key={`${settings.organizationName}-${settings.timezone}-${dateFormat}-${settings.weekStartsOn}`}
         organizationName={settings.organizationName}
         timezone={settings.timezone}
         dateFormat={dateFormat}
@@ -67,7 +69,7 @@ async function SettingsContent() {
 
 export default function SettingsPage() {
   return (
-    <Suspense fallback={<p className="text-sm text-muted">Loading settings...</p>}>
+    <Suspense fallback={<PageSkeleton />}>
       <SettingsContent />
     </Suspense>
   );

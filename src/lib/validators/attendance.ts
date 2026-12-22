@@ -100,6 +100,15 @@ export const attendancePolicyWriteSchema = z.object({
     .transform((value) => (value.length === 0 ? null : Number(value)))
     .pipe(z.number().int().min(1).max(24 * 60).nullable()),
   allowRemoteAttendance: z.boolean(),
+  overtimeEnabled: z.boolean(),
+  overtimeAfterMinutes: z.coerce.number().int().min(0).max(240),
+  minOvertimeMinutes: z.coerce.number().int().min(0).max(240),
+  overtimeRequiresApproval: z.boolean(),
+  flexibleSchedule: z.boolean(),
+  crossesMidnight: z.boolean(),
+  correctionApprovalLevels: z.coerce.number().int().min(1).max(2),
+  requireCorrectionAttachment: z.boolean(),
+  allowedIpCidrs: z.array(z.string().trim().min(1).max(64)).max(20),
   isDefault: z.boolean(),
 });
 

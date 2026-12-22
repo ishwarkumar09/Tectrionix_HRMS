@@ -80,9 +80,35 @@ export const issueWriteSchema = z.object({
   dueDate: optionalDate,
 });
 
+const acknowledgementFlag = z
+  .union([z.boolean(), z.string(), z.undefined(), z.null()])
+  .optional()
+  .transform((value) => value === true || value === "true" || value === "on");
+
 export const issueUpdateSchema = issueWriteSchema.extend({
   issueId: z.uuid(),
   statusId: z.uuid(),
+  acknowledgeIncompleteDescendants: acknowledgementFlag,
+});
+
+export const issueLinkSchema = z.object({
+  parentId: z.uuid(),
+  issueId: z.uuid(),
+});
+
+export const issueUnlinkSchema = z.object({
+  issueId: z.uuid(),
+});
+
+export const issueStatusSchema = z.object({
+  issueId: z.uuid(),
+  statusId: z.uuid(),
+  acknowledgeIncompleteDescendants: acknowledgementFlag,
+});
+
+export const issueAssigneeSchema = z.object({
+  issueId: z.uuid(),
+  assigneeId: optionalUuid,
 });
 
 export const issueCommentSchema = z.object({
@@ -169,6 +195,40 @@ export const sprintUpdateSchema = z
 export const moveIssueSprintSchema = z.object({
   issueId: z.uuid(),
   sprintId: optionalUuid,
+});
+
+export const moveBoardIssueSchema = z.object({
+  issueId: z.uuid(),
+  statusId: z.uuid(),
+  previousIssueId: optionalUuid,
+  nextIssueId: optionalUuid,
+  acknowledgeIncompleteDescendants: acknowledgementFlag,
+});
+
+export const boardFilterSchema = z.object({
+  q: z.string().trim().optional().default(""),
+  assigneeId: optionalUuid,
+  priority: z
+    .string()
+    .trim()
+    .optional()
+    .default("")
+    .transform((value) => (value.length === 0 ? undefined : value))
+    .pipe(z.enum(ISSUE_PRIORITIES).optional()),
+  type: z
+    .string()
+    .trim()
+    .optional()
+    .default("")
+    .transform((value) => (value.length === 0 ? undefined : value))
+    .pipe(z.enum(ISSUE_TYPES).optional()),
+  blocked: z
+    .string()
+    .trim()
+    .optional()
+    .default("")
+    .transform((value) => (value.length === 0 ? undefined : value))
+    .pipe(z.enum(["true", "false"]).optional()),
 });
 
 export const completeSprintSchema = z.object({

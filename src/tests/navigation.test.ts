@@ -7,23 +7,39 @@ describe("role-aware navigation", () => {
     const items = getVisibleNavigation(ROLE_PERMISSIONS.SUPER_ADMIN);
     const labels = items.map((item) => item.label);
 
-    expect(labels).toContain("Settings");
+    expect(labels).toContain("Administration");
     expect(labels).toContain("People");
-    expect(labels).toContain("Reports");
+    expect(labels).toContain("Analytics");
   });
 
   it("hides settings and people administration from an employee", () => {
     const items = getVisibleNavigation(ROLE_PERMISSIONS.EMPLOYEE);
     const labels = items.map((item) => item.label);
-    const attendance = items.find((item) => item.label === "Attendance");
+    const people = items.find((item) => item.label === "People");
+    const attendance = items.find((item) => item.label === "Time and Attendance");
+    const work = items.find((item) => item.label === "Work Management");
 
-    expect(labels).not.toContain("Settings");
-    expect(labels).not.toContain("People");
-    expect(labels).toContain("My Profile");
-    expect(labels).toContain("My Work");
+    expect(labels).not.toContain("Administration");
+    expect(people?.children?.map((child) => child.label)).toEqual(["My Profile"]);
+    expect(work?.children?.map((child) => child.label)).toEqual([
+      "My Work",
+      "Projects",
+      "Time Tracking",
+      "Timesheets",
+    ]);
     expect(attendance?.children?.map((child) => child.label)).toEqual([
       "My Attendance",
       "Correction Requests",
+      "Shifts",
+      "Roster",
+      "Shift Requests",
+      "Overtime",
+    ]);
+    const leave = items.find((item) => item.label === "Leave");
+    expect(leave?.children?.map((child) => child.label)).toEqual([
+      "My Leave",
+      "Leave Calendar",
+      "Holidays",
     ]);
   });
 });

@@ -1,7 +1,16 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
+import { getCurrentUser } from "@/lib/session";
 
-export default function ForgotPasswordPage() {
+export const instant = false;
+
+export default async function ForgotPasswordPage() {
+  const user = await getCurrentUser();
+  if (user) {
+    redirect("/");
+  }
+
   return (
     <main className="relative flex min-h-full flex-1 items-center justify-center bg-background px-4 py-12">
       <div className="absolute right-4 top-4">

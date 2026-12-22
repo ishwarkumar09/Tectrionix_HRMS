@@ -1,6 +1,7 @@
 import { relations, sql } from "drizzle-orm";
 import {
   boolean,
+  check,
   date,
   index,
   integer,
@@ -126,7 +127,7 @@ export const issues = pgTable(
       onDelete: "set null",
     }),
     parentId: uuid("parent_id").references((): AnyPgColumn => issues.id, {
-      onDelete: "set null",
+      onDelete: "restrict",
     }),
     assigneeId: uuid("assignee_id").references(() => user.id, {
       onDelete: "set null",
@@ -154,6 +155,10 @@ export const issues = pgTable(
     index("issues_status_idx").on(table.statusId),
     index("issues_parent_idx").on(table.parentId),
     index("issues_sprint_idx").on(table.sprintId),
+    check(
+      "issues_parent_not_self",
+      sql`${table.parentId} is null or ${table.parentId} <> ${table.id}`,
+    ),
   ],
 );
 
@@ -256,5 +261,6 @@ export const issuesRelations = relations(issues, ({ one, many }) => ({
     references: [issues.id],
     relationName: "issue_parent",
   }),
+  children: many(issues, { relationName: "issue_parent" }),
   comments: many(issueComments),
 }));
