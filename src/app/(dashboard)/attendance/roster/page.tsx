@@ -98,7 +98,33 @@ async function RosterContent({ searchParams }: { searchParams: SearchParams }) {
           shifts={shifts.map((shift) => ({ id: shift.id, label: `${shift.code} · ${shift.name}` }))}
         />
       ) : null}
-      <div className="overflow-x-auto rounded-2xl border border-border bg-card">
+      <ul className="space-y-3 md:hidden">
+        {employees.length === 0 ? (
+          <li className="rounded-2xl border border-border bg-card p-4 text-sm text-muted-foreground">
+            No employees are visible for this roster.
+          </li>
+        ) : (
+          employees.map((employee) => (
+            <li key={employee.id} className="rounded-2xl border border-border bg-card p-4 text-sm">
+              <PersonCell name={employeeDisplayName(employee)} secondary={employee.employeeCode} />
+              <dl className="mt-3 space-y-2">
+                {days.map((day) => {
+                  const cell = rosterByKey.get(`${employee.id}:${day}`);
+                  return (
+                    <div key={day} className="flex items-start justify-between gap-3">
+                      <dt className="text-muted-foreground">{formatDate(day, dateFormat)}</dt>
+                      <dd className="text-right text-foreground">
+                        {cell ? `${cell.shiftCode} · ${cell.startTime.slice(0, 5)}` : "Assigned shift"}
+                      </dd>
+                    </div>
+                  );
+                })}
+              </dl>
+            </li>
+          ))
+        )}
+      </ul>
+      <div className="hidden overflow-x-auto rounded-2xl border border-border bg-card md:block">
         <table className="min-w-full text-left text-sm">
           <thead>
             <tr className="border-b border-border">

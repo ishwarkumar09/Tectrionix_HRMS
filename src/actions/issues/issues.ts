@@ -47,6 +47,38 @@ import {
   issueUpdateSchema,
   issueWriteSchema,
 } from "@/lib/validators/projects";
+import { assertIssueWorkflowTransition } from "@/actions/work/foundation";
+
+function issueFormValues(formData: FormData) {
+  return {
+    projectId: formData.get("projectId"),
+    title: formData.get("title"),
+    description: formData.get("description") ?? "",
+    type: formData.get("type"),
+    priority: formData.get("priority") ?? "MEDIUM",
+    statusId: formData.get("statusId") ?? "",
+    parentId: formData.get("parentId") ?? "",
+    assigneeId: formData.get("assigneeId") ?? "",
+    storyPoints: formData.get("storyPoints") ?? "",
+    estimateMinutes: formData.get("estimateMinutes") ?? "",
+    remainingEstimateMinutes: formData.get("remainingEstimateMinutes") ?? "",
+    startDate: formData.get("startDate") ?? "",
+    dueDate: formData.get("dueDate") ?? "",
+    acceptanceCriteria: formData.get("acceptanceCriteria") ?? "",
+    definitionOfDone: formData.get("definitionOfDone") ?? "",
+    technicalNotes: formData.get("technicalNotes") ?? "",
+    businessRequirements: formData.get("businessRequirements") ?? "",
+    reproductionSteps: formData.get("reproductionSteps") ?? "",
+    expectedBehavior: formData.get("expectedBehavior") ?? "",
+    actualBehavior: formData.get("actualBehavior") ?? "",
+    environment: formData.get("environment") ?? "",
+    resolution: formData.get("resolution") ?? "",
+    resolutionNotes: formData.get("resolutionNotes") ?? "",
+    businessValue: formData.get("businessValue") ?? "",
+    risk: formData.get("risk") ?? "",
+    complexity: formData.get("complexity") ?? "",
+  };
+}
 
 function revalidateIssue(projectId: string) {
   revalidatePath("/projects");
@@ -86,19 +118,7 @@ export async function createIssueAction(
 ): Promise<ActionResult<{ id: string; issueKey: string }>> {
   try {
     const actor = await requireAuth();
-    const parsed = issueWriteSchema.safeParse({
-      projectId: formData.get("projectId"),
-      title: formData.get("title"),
-      description: formData.get("description") ?? "",
-      type: formData.get("type"),
-      priority: formData.get("priority") ?? "MEDIUM",
-      statusId: formData.get("statusId") ?? "",
-      parentId: formData.get("parentId") ?? "",
-      assigneeId: formData.get("assigneeId") ?? "",
-      storyPoints: formData.get("storyPoints") ?? "",
-      estimateMinutes: formData.get("estimateMinutes") ?? "",
-      dueDate: formData.get("dueDate") ?? "",
-    });
+    const parsed = issueWriteSchema.safeParse(issueFormValues(formData));
     if (!parsed.success) {
       return fail(parsed.error.issues[0]?.message ?? "Invalid issue.");
     }
@@ -164,7 +184,22 @@ export async function createIssueAction(
           reporterId: actor.id,
           storyPoints: parsed.data.storyPoints,
           estimateMinutes: parsed.data.estimateMinutes,
+          remainingEstimateMinutes: parsed.data.remainingEstimateMinutes,
+          startDate: parsed.data.startDate,
           dueDate: parsed.data.dueDate,
+          acceptanceCriteria: parsed.data.acceptanceCriteria,
+          definitionOfDone: parsed.data.definitionOfDone,
+          technicalNotes: parsed.data.technicalNotes,
+          businessRequirements: parsed.data.businessRequirements,
+          reproductionSteps: parsed.data.reproductionSteps,
+          expectedBehavior: parsed.data.expectedBehavior,
+          actualBehavior: parsed.data.actualBehavior,
+          environment: parsed.data.environment,
+          resolution: parsed.data.resolution,
+          resolutionNotes: parsed.data.resolutionNotes,
+          businessValue: parsed.data.businessValue,
+          risk: parsed.data.risk,
+          complexity: parsed.data.complexity,
           rankOrder: nextIssueRank(),
         })
         .returning({ id: issues.id, issueKey: issues.issueKey });
@@ -220,18 +255,9 @@ export async function updateIssueAction(
   try {
     const actor = await requireAuth();
     const parsed = issueUpdateSchema.safeParse({
+      ...issueFormValues(formData),
       issueId: formData.get("issueId"),
-      projectId: formData.get("projectId"),
-      title: formData.get("title"),
-      description: formData.get("description") ?? "",
-      type: formData.get("type"),
-      priority: formData.get("priority") ?? "MEDIUM",
       statusId: formData.get("statusId"),
-      parentId: formData.get("parentId") ?? "",
-      assigneeId: formData.get("assigneeId") ?? "",
-      storyPoints: formData.get("storyPoints") ?? "",
-      estimateMinutes: formData.get("estimateMinutes") ?? "",
-      dueDate: formData.get("dueDate") ?? "",
       acknowledgeIncompleteDescendants:
         formData.get("acknowledgeIncompleteDescendants") ?? "",
     });
@@ -260,6 +286,11 @@ export async function updateIssueAction(
     const currentStatus = await getWorkflowStatusById(issue.statusId);
     if (!currentStatus) {
       return fail("Current workflow status was not found.");
+    }
+    try {
+      await assertIssueWorkflowTransition(issue.projectId, issue.statusId, status.id);
+    } catch (error) {
+      return fail(error instanceof Error ? error.message : "Invalid workflow transition.");
     }
 
     const snapshot = await getProjectHierarchySnapshot(issue.projectId);
@@ -300,7 +331,22 @@ export async function updateIssueAction(
           assigneeId: parsed.data.assigneeId ?? null,
           storyPoints: parsed.data.storyPoints,
           estimateMinutes: parsed.data.estimateMinutes,
+          remainingEstimateMinutes: parsed.data.remainingEstimateMinutes,
+          startDate: parsed.data.startDate,
           dueDate: parsed.data.dueDate,
+          acceptanceCriteria: parsed.data.acceptanceCriteria,
+          definitionOfDone: parsed.data.definitionOfDone,
+          technicalNotes: parsed.data.technicalNotes,
+          businessRequirements: parsed.data.businessRequirements,
+          reproductionSteps: parsed.data.reproductionSteps,
+          expectedBehavior: parsed.data.expectedBehavior,
+          actualBehavior: parsed.data.actualBehavior,
+          environment: parsed.data.environment,
+          resolution: parsed.data.resolution,
+          resolutionNotes: parsed.data.resolutionNotes,
+          businessValue: parsed.data.businessValue,
+          risk: parsed.data.risk,
+          complexity: parsed.data.complexity,
           sprintId: parentChanged ? nextSprintId : issue.sprintId,
           updatedAt: new Date(),
         })
@@ -533,6 +579,11 @@ export async function setIssueStatusAction(input: {
     const currentStatus = await getWorkflowStatusById(issue.statusId);
     if (!currentStatus) {
       return fail("Current workflow status was not found.");
+    }
+    try {
+      await assertIssueWorkflowTransition(issue.projectId, issue.statusId, status.id);
+    } catch (error) {
+      return fail(error instanceof Error ? error.message : "Invalid workflow transition.");
     }
     const snapshot = await getProjectHierarchySnapshot(issue.projectId);
     assertParentCompletionAllowed({

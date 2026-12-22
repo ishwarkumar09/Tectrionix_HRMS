@@ -46,7 +46,14 @@ async function NotificationsContent({ searchParams }: { searchParams: SearchPara
       <PageHeader
         title="Notifications"
         description="In-app alerts for leave, attendance, issues, sprints, and reminders."
-        actions={<MarkAllNotificationsReadButton />}
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <Link href="/notifications/preferences" className="text-sm underline">
+              Preferences
+            </Link>
+            <MarkAllNotificationsReadButton />
+          </div>
+        }
       />
       <form>
         <FilterBar>
@@ -65,6 +72,12 @@ async function NotificationsContent({ searchParams }: { searchParams: SearchPara
           </button>
         </FilterBar>
       </form>
+      {filtered.length > 0 ? (
+        <p className="text-sm text-muted-foreground">
+          {filtered.length} notification{filtered.length === 1 ? "" : "s"}
+          {status ? ` · ${status}` : ""}
+        </p>
+      ) : null}
       {filtered.length === 0 ? (
         <EmptyState
           title={notifications.length === 0 ? "No notifications yet" : "No matching notifications"}

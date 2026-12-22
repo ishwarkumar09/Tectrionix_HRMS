@@ -440,6 +440,20 @@ export async function applyLeaveAction(
       afterData: { ...parsed.data, duration, status },
     });
 
+    const { safeDispatchWorkflowTrigger } = await import("@/services/automation/engine");
+    await safeDispatchWorkflowTrigger({
+      trigger: status === "APPROVED" ? "leave.approved" : "leave.submitted",
+      entityType: "leave_request",
+      entityId: created.id,
+      payload: {
+        employeeId: employee.id,
+        userId: employee.userId,
+        status,
+        leaveType: leaveType.name,
+      },
+      actorUserId: user.id,
+    });
+
     revalidateLeave(employee.id);
     return ok({ id: created.id, duration });
   } catch (error) {
@@ -661,6 +675,20 @@ export async function reviewLeaveAction(
         reviewComment: parsed.data.reviewComment,
       },
     });
+
+    if (nextStatus === "APPROVED") {
+      const { safeDispatchWorkflowTrigger } = await import("@/services/automation/engine");
+      await safeDispatchWorkflowTrigger({
+        trigger: "leave.approved",
+        entityType: "leave_request",
+        entityId: request.id,
+        payload: {
+          employeeId: request.employeeId,
+          status: nextStatus,
+        },
+        actorUserId: user.id,
+      });
+    }
 
     revalidateLeave(employee.id);
     return ok({ id: request.id });

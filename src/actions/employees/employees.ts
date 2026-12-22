@@ -82,6 +82,15 @@ export async function createEmployeeAction(
       data: parsed.data,
     });
 
+    const { safeDispatchWorkflowTrigger } = await import("@/services/automation/engine");
+    await safeDispatchWorkflowTrigger({
+      trigger: "employee.created",
+      entityType: "employee",
+      entityId: created.id,
+      payload: { employeeId: created.id, status: "ACTIVE" },
+      actorUserId: actor.id,
+    });
+
     revalidatePeople(created.id);
     return ok({ id: created.id, temporaryPassword: created.temporaryPassword });
   } catch (error) {

@@ -6,6 +6,7 @@ import {
   index,
   integer,
   jsonb,
+  numeric,
   pgTable,
   primaryKey,
   text,
@@ -15,6 +16,8 @@ import {
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import { user } from "./auth";
+import { departments } from "./hrms";
+import { businessUnits } from "./organization";
 
 export const projects = pgTable(
   "projects",
@@ -25,6 +28,35 @@ export const projects = pgTable(
     description: text("description"),
     issueCounter: integer("issue_counter").default(0).notNull(),
     leadId: uuid("lead_id").references(() => user.id, { onDelete: "set null" }),
+    status: text("status").default("ACTIVE").notNull(),
+    projectType: text("project_type").default("SOFTWARE").notNull(),
+    category: text("category"),
+    visibility: text("visibility").default("MEMBERS").notNull(),
+    methodology: text("methodology").default("SCRUM").notNull(),
+    priority: text("priority").default("MEDIUM").notNull(),
+    startDate: date("start_date", { mode: "string" }),
+    targetEndDate: date("target_end_date", { mode: "string" }),
+    deadline: date("deadline", { mode: "string" }),
+    ownerId: uuid("owner_id").references(() => user.id, { onDelete: "set null" }),
+    managerId: uuid("manager_id").references(() => user.id, { onDelete: "set null" }),
+    productOwnerId: uuid("product_owner_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    scrumMasterId: uuid("scrum_master_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    departmentId: uuid("department_id").references(() => departments.id, {
+      onDelete: "set null",
+    }),
+    businessUnitId: uuid("business_unit_id").references(() => businessUnits.id, {
+      onDelete: "set null",
+    }),
+    budget: numeric("budget", { precision: 14, scale: 2, mode: "string" }),
+    currency: text("currency").default("INR").notNull(),
+    plannedEffortMinutes: integer("planned_effort_minutes"),
+    defaultSprintDays: integer("default_sprint_days").default(14).notNull(),
+    estimationMethod: text("estimation_method").default("STORY_POINTS").notNull(),
+    templateId: uuid("template_id"),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
@@ -33,7 +65,12 @@ export const projects = pgTable(
       .defaultNow()
       .notNull(),
   },
-  (table) => [uniqueIndex("projects_key_uidx").on(table.key)],
+  (table) => [
+    uniqueIndex("projects_key_uidx").on(table.key),
+    index("projects_status_idx").on(table.status),
+    index("projects_lead_idx").on(table.leadId),
+    index("projects_department_idx").on(table.departmentId),
+  ],
 );
 
 export const projectMembers = pgTable(
@@ -137,10 +174,25 @@ export const issues = pgTable(
       .references(() => user.id, { onDelete: "restrict" }),
     storyPoints: integer("story_points"),
     estimateMinutes: integer("estimate_minutes"),
+    remainingEstimateMinutes: integer("remaining_estimate_minutes"),
     isBlocked: boolean("is_blocked").default(false).notNull(),
     blockerReason: text("blocker_reason"),
     rankOrder: text("rank_order").notNull(),
+    startDate: date("start_date", { mode: "string" }),
     dueDate: date("due_date", { mode: "string" }),
+    acceptanceCriteria: text("acceptance_criteria"),
+    definitionOfDone: text("definition_of_done"),
+    technicalNotes: text("technical_notes"),
+    businessRequirements: text("business_requirements"),
+    reproductionSteps: text("reproduction_steps"),
+    expectedBehavior: text("expected_behavior"),
+    actualBehavior: text("actual_behavior"),
+    environment: text("environment"),
+    resolution: text("resolution"),
+    resolutionNotes: text("resolution_notes"),
+    businessValue: integer("business_value"),
+    risk: text("risk"),
+    complexity: text("complexity"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),

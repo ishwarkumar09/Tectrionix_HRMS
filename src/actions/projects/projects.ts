@@ -3,25 +3,90 @@
 import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
-import { projectMembers, projects, workflowStatuses } from "@/db/schema";
+import {
+  projectFavorites,
+  projectMemberHistory,
+  projectMembers,
+  projects,
+  workflowStatuses,
+  workflowTransitions,
+} from "@/db/schema";
 import {
   getProjectById,
   getProjectMembership,
   writeActivityLog,
 } from "@/db/queries/projects";
+import { getProjectTemplateById } from "@/db/queries/work";
 import { fail, ok, type ActionResult } from "@/lib/action-result";
 import { writeAuditLog } from "@/lib/audit";
 import { requireAuth } from "@/lib/permissions";
 import {
+  canChangeProjectLifecycle,
   canCreateProject,
   canManageProject,
+  canManageProjectMembers,
+  canViewProject,
 } from "@/lib/project-access";
-import { DEFAULT_WORKFLOW_STATUSES } from "@/lib/project-constants";
 import {
+  canTransitionProjectStatus,
+  DEFAULT_WORKFLOW_STATUSES,
+  type ProjectStatus,
+} from "@/lib/project-constants";
+import {
+  projectLifecycleSchema,
   projectMemberSchema,
   projectWriteSchema,
   workflowStatusSchema,
 } from "@/lib/validators/projects";
+
+function projectFormValues(formData: FormData) {
+  return {
+    name: formData.get("name"),
+    key: formData.get("key"),
+    description: formData.get("description") ?? "",
+    leadId: formData.get("leadId") ?? "",
+    status: formData.get("status") || "ACTIVE",
+    projectType: formData.get("projectType") || "SOFTWARE",
+    category: formData.get("category") ?? "",
+    visibility: formData.get("visibility") || "MEMBERS",
+    methodology: formData.get("methodology") || "SCRUM",
+    priority: formData.get("priority") || "MEDIUM",
+    startDate: formData.get("startDate") ?? "",
+    targetEndDate: formData.get("targetEndDate") ?? "",
+    deadline: formData.get("deadline") ?? "",
+    ownerId: formData.get("ownerId") ?? "",
+    managerId: formData.get("managerId") ?? "",
+    productOwnerId: formData.get("productOwnerId") ?? "",
+    scrumMasterId: formData.get("scrumMasterId") ?? "",
+    departmentId: formData.get("departmentId") ?? "",
+    businessUnitId: formData.get("businessUnitId") ?? "",
+    budget: formData.get("budget") ?? "",
+    currency: formData.get("currency") || "INR",
+    plannedEffortMinutes: formData.get("plannedEffortMinutes") ?? "",
+    defaultSprintDays: formData.get("defaultSprintDays") ?? "14",
+    estimationMethod: formData.get("estimationMethod") || "STORY_POINTS",
+    templateId: formData.get("templateId") ?? "",
+  };
+}
+
+async function seedOpenWorkflowTransitions(
+  tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
+  projectId: string,
+  statusIds: string[],
+) {
+  const values = statusIds.flatMap((fromStatusId) =>
+    statusIds
+      .filter((toStatusId) => toStatusId !== fromStatusId)
+      .map((toStatusId) => ({
+        projectId,
+        fromStatusId,
+        toStatusId,
+      })),
+  );
+  if (values.length > 0) {
+    await tx.insert(workflowTransitions).values(values);
+  }
+}
 
 function revalidateProjects(projectId?: string) {
   revalidatePath("/projects");
@@ -40,16 +105,14 @@ export async function createProjectAction(
     if (!canCreateProject(actor)) {
       return fail("You do not have permission to create projects.");
     }
-    const parsed = projectWriteSchema.safeParse({
-      name: formData.get("name"),
-      key: formData.get("key"),
-      description: formData.get("description") ?? "",
-      leadId: formData.get("leadId") ?? "",
-    });
+    const parsed = projectWriteSchema.safeParse(projectFormValues(formData));
     if (!parsed.success) {
       return fail(parsed.error.issues[0]?.message ?? "Invalid project.");
     }
 
+    const template = parsed.data.templateId
+      ? await getProjectTemplateById(parsed.data.templateId)
+      : null;
     const leadId = parsed.data.leadId ?? actor.id;
     const created = await db.transaction(async (tx) => {
       const [project] = await tx
@@ -59,6 +122,27 @@ export async function createProjectAction(
           key: parsed.data.key,
           description: parsed.data.description,
           leadId,
+          status: parsed.data.status,
+          projectType: template?.projectType ?? parsed.data.projectType,
+          category: parsed.data.category,
+          visibility: parsed.data.visibility,
+          methodology: template?.methodology ?? parsed.data.methodology,
+          priority: parsed.data.priority,
+          startDate: parsed.data.startDate,
+          targetEndDate: parsed.data.targetEndDate,
+          deadline: parsed.data.deadline,
+          ownerId: parsed.data.ownerId ?? actor.id,
+          managerId: parsed.data.managerId ?? leadId,
+          productOwnerId: parsed.data.productOwnerId ?? null,
+          scrumMasterId: parsed.data.scrumMasterId ?? null,
+          departmentId: parsed.data.departmentId ?? null,
+          businessUnitId: parsed.data.businessUnitId ?? null,
+          budget: parsed.data.budget,
+          currency: parsed.data.currency,
+          plannedEffortMinutes: parsed.data.plannedEffortMinutes,
+          defaultSprintDays: template?.defaultSprintDays ?? parsed.data.defaultSprintDays,
+          estimationMethod: template?.estimationMethod ?? parsed.data.estimationMethod,
+          templateId: template?.id ?? null,
         })
         .returning({ id: projects.id });
 
@@ -70,11 +154,28 @@ export async function createProjectAction(
           role: "LEAD",
         })),
       );
-      await tx.insert(workflowStatuses).values(
-        DEFAULT_WORKFLOW_STATUSES.map((status) => ({
+      await tx.insert(projectMemberHistory).values(
+        [...memberIds].map((userId) => ({
           projectId: project.id,
-          ...status,
+          userId,
+          role: "LEAD",
+          action: "ADDED",
+          actorId: actor.id,
         })),
+      );
+      const statuses = await tx
+        .insert(workflowStatuses)
+        .values(
+          DEFAULT_WORKFLOW_STATUSES.map((status) => ({
+            projectId: project.id,
+            ...status,
+          })),
+        )
+        .returning({ id: workflowStatuses.id });
+      await seedOpenWorkflowTransitions(
+        tx,
+        project.id,
+        statuses.map((status) => status.id),
       );
       return project;
     });
@@ -114,14 +215,15 @@ export async function updateProjectAction(
     if (!canManageProject(actor, membership?.role ?? null)) {
       return fail("You do not have permission to update this project.");
     }
-    const parsed = projectWriteSchema.safeParse({
-      name: formData.get("name"),
-      key: formData.get("key"),
-      description: formData.get("description") ?? "",
-      leadId: formData.get("leadId") ?? "",
-    });
+    const parsed = projectWriteSchema.safeParse(projectFormValues(formData));
     if (!parsed.success) {
       return fail(parsed.error.issues[0]?.message ?? "Invalid project.");
+    }
+    if (
+      parsed.data.status !== project.status &&
+      !canTransitionProjectStatus(project.status as ProjectStatus, parsed.data.status)
+    ) {
+      return fail("That project status change is not allowed.");
     }
 
     await db
@@ -131,6 +233,28 @@ export async function updateProjectAction(
         key: parsed.data.key,
         description: parsed.data.description,
         leadId: parsed.data.leadId ?? project.leadId,
+        status: parsed.data.status,
+        projectType: parsed.data.projectType,
+        category: parsed.data.category,
+        visibility: parsed.data.visibility,
+        methodology: parsed.data.methodology,
+        priority: parsed.data.priority,
+        startDate: parsed.data.startDate,
+        targetEndDate: parsed.data.targetEndDate,
+        deadline: parsed.data.deadline,
+        ownerId: parsed.data.ownerId ?? project.ownerId,
+        managerId: parsed.data.managerId ?? project.managerId,
+        productOwnerId: parsed.data.productOwnerId ?? null,
+        scrumMasterId: parsed.data.scrumMasterId ?? null,
+        departmentId: parsed.data.departmentId ?? null,
+        businessUnitId: parsed.data.businessUnitId ?? null,
+        budget: parsed.data.budget,
+        currency: parsed.data.currency,
+        plannedEffortMinutes: parsed.data.plannedEffortMinutes,
+        defaultSprintDays: parsed.data.defaultSprintDays,
+        estimationMethod: parsed.data.estimationMethod,
+        archivedAt:
+          parsed.data.status === "ARCHIVED" ? project.archivedAt ?? new Date() : null,
         updatedAt: new Date(),
       })
       .where(eq(projects.id, project.id));
@@ -165,7 +289,11 @@ export async function archiveProjectAction(
     }
     await db
       .update(projects)
-      .set({ archivedAt: new Date(), updatedAt: new Date() })
+      .set({
+        archivedAt: new Date(),
+        status: "ARCHIVED",
+        updatedAt: new Date(),
+      })
       .where(eq(projects.id, project.id));
     await writeAuditLog({
       actorId: actor.id,
@@ -194,7 +322,7 @@ export async function upsertProjectMemberAction(
       return fail(parsed.error.issues[0]?.message ?? "Invalid member.");
     }
     const membership = await getProjectMembership(parsed.data.projectId, actor.id);
-    if (!canManageProject(actor, membership?.role ?? null)) {
+    if (!canManageProjectMembers(actor, membership?.role ?? null)) {
       return fail("You do not have permission to manage project members.");
     }
 
@@ -205,6 +333,13 @@ export async function upsertProjectMemberAction(
         target: [projectMembers.projectId, projectMembers.userId],
         set: { role: parsed.data.role },
       });
+    await db.insert(projectMemberHistory).values({
+      projectId: parsed.data.projectId,
+      userId: parsed.data.userId,
+      role: parsed.data.role,
+      action: "UPSERTED",
+      actorId: actor.id,
+    });
 
     await writeActivityLog({
       actorId: actor.id,
@@ -227,14 +362,24 @@ export async function removeProjectMemberAction(
   try {
     const actor = await requireAuth();
     const membership = await getProjectMembership(projectId, actor.id);
-    if (!canManageProject(actor, membership?.role ?? null)) {
+    if (!canManageProjectMembers(actor, membership?.role ?? null)) {
       return fail("You do not have permission to manage project members.");
     }
+    const existing = await getProjectMembership(projectId, userId);
     await db
       .delete(projectMembers)
       .where(
         and(eq(projectMembers.projectId, projectId), eq(projectMembers.userId, userId)),
       );
+    if (existing) {
+      await db.insert(projectMemberHistory).values({
+        projectId,
+        userId,
+        role: existing.role,
+        action: "REMOVED",
+        actorId: actor.id,
+      });
+    }
     revalidateProjects(projectId);
     return ok({ userId });
   } catch (error) {
@@ -261,7 +406,7 @@ export async function createWorkflowStatusAction(
       return fail("You do not have permission to manage workflow statuses.");
     }
     const existing = await db
-      .select({ orderIndex: workflowStatuses.orderIndex })
+      .select({ id: workflowStatuses.id, orderIndex: workflowStatuses.orderIndex })
       .from(workflowStatuses)
       .where(eq(workflowStatuses.projectId, parsed.data.projectId));
     const [created] = await db
@@ -274,9 +419,108 @@ export async function createWorkflowStatusAction(
         orderIndex: existing.length,
       })
       .returning({ id: workflowStatuses.id });
+    const transitionValues = existing.flatMap((status) => [
+      {
+        projectId: parsed.data.projectId,
+        fromStatusId: status.id,
+        toStatusId: created.id,
+      },
+      {
+        projectId: parsed.data.projectId,
+        fromStatusId: created.id,
+        toStatusId: status.id,
+      },
+    ]);
+    if (transitionValues.length > 0) {
+      await db.insert(workflowTransitions).values(transitionValues);
+    }
     revalidateProjects(parsed.data.projectId);
     return ok({ id: created.id });
   } catch (error) {
     return fail(error instanceof Error ? error.message : "Unable to create status.");
+  }
+}
+
+export async function changeProjectStatusAction(
+  formData: FormData,
+): Promise<ActionResult<{ id: string }>> {
+  try {
+    const actor = await requireAuth();
+    const parsed = projectLifecycleSchema.safeParse({
+      projectId: formData.get("projectId"),
+      status: formData.get("status"),
+    });
+    if (!parsed.success) {
+      return fail(parsed.error.issues[0]?.message ?? "Invalid project status.");
+    }
+    const project = await getProjectById(parsed.data.projectId);
+    if (!project) {
+      return fail("Project not found.");
+    }
+    const membership = await getProjectMembership(project.id, actor.id);
+    if (!canChangeProjectLifecycle(actor, membership?.role ?? null)) {
+      return fail("You do not have permission to change this project's lifecycle.");
+    }
+    if (!canTransitionProjectStatus(project.status as ProjectStatus, parsed.data.status)) {
+      return fail("That project status change is not allowed.");
+    }
+    await db
+      .update(projects)
+      .set({
+        status: parsed.data.status,
+        archivedAt:
+          parsed.data.status === "ARCHIVED" ? project.archivedAt ?? new Date() : null,
+        updatedAt: new Date(),
+      })
+      .where(eq(projects.id, project.id));
+    await writeAuditLog({
+      actorId: actor.id,
+      action: "project.status_changed",
+      entityType: "project",
+      entityId: project.id,
+      beforeData: { status: project.status },
+      afterData: { status: parsed.data.status },
+    });
+    revalidateProjects(project.id);
+    return ok({ id: project.id });
+  } catch (error) {
+    return fail(error instanceof Error ? error.message : "Unable to change project status.");
+  }
+}
+
+export async function toggleProjectFavoriteAction(
+  projectId: string,
+): Promise<ActionResult<{ favorite: boolean }>> {
+  try {
+    const actor = await requireAuth();
+    const project = await getProjectById(projectId);
+    if (!project) {
+      return fail("Project not found.");
+    }
+    const membership = await getProjectMembership(project.id, actor.id);
+    if (!canViewProject(actor, membership?.role ?? null)) {
+      return fail("You do not have permission to favorite this project.");
+    }
+    const [existing] = await db
+      .select()
+      .from(projectFavorites)
+      .where(
+        and(eq(projectFavorites.projectId, projectId), eq(projectFavorites.userId, actor.id)),
+      )
+      .limit(1);
+    if (existing) {
+      await db
+        .delete(projectFavorites)
+        .where(
+          and(eq(projectFavorites.projectId, projectId), eq(projectFavorites.userId, actor.id)),
+        );
+      revalidateProjects(projectId);
+      return ok({ favorite: false });
+    }
+    await db.insert(projectFavorites).values({ projectId, userId: actor.id });
+    revalidateProjects(projectId);
+    return ok({ favorite: true });
+  } catch (error) {
+    return fail(error instanceof Error ? error.message : "Unable to update favorite.");
   }
 }

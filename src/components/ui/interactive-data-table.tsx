@@ -257,7 +257,39 @@ export function InteractiveDataTable({
           description="Try a different search or clear the current filters."
         />
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-border bg-card">
+        <>
+        <ul className="space-y-3 md:hidden">
+          {pageRows.map((row) => (
+            <li key={row.id} className="rounded-2xl border border-border bg-card p-4 text-sm">
+              {enableRowSelection ? (
+                <label className="mb-3 flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    aria-label={`Select row ${row.id}`}
+                    checked={selected.includes(row.id)}
+                    onChange={(event) => {
+                      setSelected((current) =>
+                        event.target.checked
+                          ? [...current, row.id]
+                          : current.filter((id) => id !== row.id),
+                      );
+                    }}
+                  />
+                  Select
+                </label>
+              ) : null}
+              <dl className="space-y-2">
+                {visibleColumns.map((column) => (
+                  <div key={column.key} className="flex items-start justify-between gap-3">
+                    <dt className="text-muted-foreground">{column.header}</dt>
+                    <dd className="text-right text-foreground">{row.cells[column.key]}</dd>
+                  </div>
+                ))}
+              </dl>
+            </li>
+          ))}
+        </ul>
+        <div className="hidden overflow-x-auto rounded-2xl border border-border bg-card md:block">
           <table className="min-w-full text-left text-sm">
             <thead className="border-b border-border bg-background text-muted">
               <tr>
@@ -348,6 +380,7 @@ export function InteractiveDataTable({
             </tbody>
           </table>
         </div>
+        </>
       )}
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

@@ -32,6 +32,34 @@ const HIRING_STORAGE_ROOT = path.join(
   "hiring-files",
 );
 
+const FINANCE_STORAGE_ROOT = path.join(
+  process.cwd(),
+  "storage",
+  "private",
+  "finance-files",
+);
+
+const COMPANY_STORAGE_ROOT = path.join(
+  process.cwd(),
+  "storage",
+  "private",
+  "company-documents",
+);
+
+const HELPDESK_STORAGE_ROOT = path.join(
+  process.cwd(),
+  "storage",
+  "private",
+  "helpdesk-files",
+);
+
+const GENERATED_STORAGE_ROOT = path.join(
+  process.cwd(),
+  "storage",
+  "private",
+  "generated-documents",
+);
+
 export function documentStorageRoot() {
   return DEFAULT_STORAGE_ROOT;
 }
@@ -120,4 +148,88 @@ export async function saveHiringFile(input: {
 
 export async function readHiringFile(storageKey: string) {
   return readPrivateFile(hiringStorageRoot(), storageKey);
+}
+
+export function financeStorageRoot() {
+  return FINANCE_STORAGE_ROOT;
+}
+
+export async function saveFinanceFile(input: {
+  ownerId: string;
+  fileName: string;
+  bytes: Buffer;
+}) {
+  return savePrivateFile(
+    financeStorageRoot(),
+    input.ownerId,
+    input.fileName,
+    input.bytes,
+  );
+}
+
+export async function readFinanceFile(storageKey: string) {
+  return readPrivateFile(financeStorageRoot(), storageKey);
+}
+
+export function companyStorageRoot() {
+  return COMPANY_STORAGE_ROOT;
+}
+
+export async function saveCompanyDocument(input: {
+  ownerId: string;
+  fileName: string;
+  bytes: Buffer;
+}) {
+  return savePrivateFile(
+    companyStorageRoot(),
+    input.ownerId,
+    input.fileName,
+    input.bytes,
+  );
+}
+
+export async function readCompanyDocument(storageKey: string) {
+  return readPrivateFile(companyStorageRoot(), storageKey);
+}
+
+export function helpdeskStorageRoot() {
+  return HELPDESK_STORAGE_ROOT;
+}
+
+export async function saveHelpdeskFile(input: {
+  ownerId: string;
+  fileName: string;
+  bytes: Buffer;
+}) {
+  return savePrivateFile(
+    helpdeskStorageRoot(),
+    input.ownerId,
+    input.fileName,
+    input.bytes,
+  );
+}
+
+export async function readHelpdeskFile(storageKey: string) {
+  return readPrivateFile(helpdeskStorageRoot(), storageKey);
+}
+
+export function generatedStorageRoot() {
+  return GENERATED_STORAGE_ROOT;
+}
+
+export async function saveGeneratedDocument(input: {
+  ownerId: string;
+  fileName: string;
+  bytes: Buffer;
+}) {
+  return savePrivateFile(
+    generatedStorageRoot(),
+    input.ownerId,
+    input.fileName,
+    input.bytes,
+  );
+}
+
+export async function readGeneratedDocument(storageKey: string) {
+  return readPrivateFile(generatedStorageRoot(), storageKey);
 }

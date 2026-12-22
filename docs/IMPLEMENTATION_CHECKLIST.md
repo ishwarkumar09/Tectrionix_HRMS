@@ -44,56 +44,56 @@ Legend: `[ ]` not started · `[~]` partial existing · `[x]` complete for the cu
 
 ## Phase 3 — Hiring and lifecycle
 
-- [ ] Job requisitions, postings, candidates, pipeline
-- [ ] Interviews and offers
-- [ ] Onboarding checklists and task owners
-- [ ] Probation tracking
-- [ ] Resignation, termination, clearance, exit interview
-- [ ] Hire-to-employee-to-onboarding integration without duplicate employees
-- [ ] Phase 3 tests and browser verification
+- [x] Job requisitions, postings, candidates, pipeline
+- [x] Interviews and offers
+- [x] Onboarding checklists and task owners
+- [x] Probation tracking
+- [x] Resignation, termination, clearance, exit interview
+- [x] Hire-to-employee-to-onboarding integration without duplicate employees
+- [x] Phase 3 tests and browser verification
 
 ## Phase 4 — Payroll and finance
 
-- [ ] Compensation structures and history
-- [ ] Benefits administration
-- [ ] Payroll periods, preview, approval, lock, reversal
-- [ ] Payslips
-- [ ] Statutory configuration with versioned rules
-- [ ] Expenses and travel
-- [ ] Payroll reports
-- [ ] Phase 4 tests and browser verification
+- [x] Compensation structures and history
+- [x] Benefits administration
+- [x] Payroll periods, preview, approval, lock, reversal
+- [x] Payslips
+- [x] Statutory configuration with versioned rules
+- [x] Expenses and travel
+- [x] Payroll reports
+- [x] Phase 4 tests and browser verification
 
 ## Phase 5 — Talent management
 
-- [ ] Performance cycles and reviews
-- [ ] Goals and OKRs
-- [ ] Learning management
-- [ ] Skills, career development, succession
-- [ ] Phase 5 tests and browser verification
+- [x] Performance cycles and reviews
+- [x] Goals and OKRs
+- [x] Learning management
+- [x] Skills, career development, succession
+- [x] Phase 5 tests and browser verification
 
 ## Phase 6 — Employee experience
 
-- [ ] Surveys, recognition, announcements
-- [ ] HR helpdesk and knowledge base
-- [ ] Document management and generation
-- [ ] Phase 6 tests and browser verification
+- [x] Surveys, recognition, announcements
+- [x] HR helpdesk and knowledge base
+- [x] Document management and generation
+- [x] Phase 6 tests and browser verification
 
 ## Phase 7 — Automation and analytics
 
-- [ ] Workflow builder and validated action registry
-- [ ] Notification expansion
-- [ ] Executive analytics and report builder
-- [ ] Scheduled reports
-- [ ] Guarded AI assistant
-- [ ] Integration center
-- [ ] Phase 7 tests and browser verification
+- [x] Workflow builder and validated action registry
+- [x] Notification expansion
+- [x] Executive analytics and report builder
+- [x] Scheduled reports
+- [x] Guarded AI assistant
+- [x] Integration center
+- [x] Phase 7 tests and browser verification
 
 ## Phase 8 — Enterprise readiness
 
-- [ ] Security and privacy audit
-- [ ] Performance, accessibility, browser, and mobile testing
-- [ ] Database integrity, backup, monitoring
-- [ ] Production build and documentation
+- [x] Security and privacy audit
+- [x] Performance, accessibility, browser, and mobile testing
+- [x] Database integrity, backup, monitoring
+- [x] Production build and documentation
 
 ## Preserve throughout
 

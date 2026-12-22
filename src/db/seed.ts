@@ -112,6 +112,99 @@ async function seed() {
       });
     }
 
+    const { projectTemplates, workItemTypes } = await import("./schema");
+    const { DEFAULT_PROJECT_TEMPLATES, DEFAULT_WORK_ITEM_TYPES } = await import(
+      "../lib/project-constants"
+    );
+    for (const type of DEFAULT_WORK_ITEM_TYPES) {
+      await tx
+        .insert(workItemTypes)
+        .values({
+          key: type.key,
+          name: type.name,
+          category: type.category,
+          defaultPriority: type.defaultPriority,
+        })
+        .onConflictDoNothing({ target: workItemTypes.key });
+    }
+    for (const template of DEFAULT_PROJECT_TEMPLATES) {
+      await tx
+        .insert(projectTemplates)
+        .values(template)
+        .onConflictDoNothing({ target: projectTemplates.key });
+    }
+
+    const { skills, courseCategories } = await import("./schema");
+    const { DEFAULT_COURSE_CATEGORIES, DEFAULT_SKILLS } = await import("../lib/talent-constants");
+    for (const skill of DEFAULT_SKILLS) {
+      await tx
+        .insert(skills)
+        .values({ name: skill.name, category: skill.category, isActive: true })
+        .onConflictDoNothing({ target: skills.name });
+    }
+    const { integrationConnections } = await import("./schema");
+    const { DEFAULT_INTEGRATIONS } = await import("../lib/automation-constants");
+    for (const item of DEFAULT_INTEGRATIONS) {
+      await tx
+        .insert(integrationConnections)
+        .values({
+          provider: item.provider,
+          name: item.name,
+          status: "NOT_CONFIGURED",
+        })
+        .onConflictDoNothing({ target: integrationConnections.provider });
+    }
+
+    for (const name of DEFAULT_COURSE_CATEGORIES) {
+      await tx
+        .insert(courseCategories)
+        .values({ name, isActive: true })
+        .onConflictDoNothing({ target: courseCategories.name });
+    }
+
+    const {
+      recognitionBadges,
+      helpdeskCategories,
+      helpdeskSlaPolicies,
+      companyDocumentCategories,
+    } = await import("./schema");
+    const {
+      DEFAULT_RECOGNITION_BADGES,
+      DEFAULT_HELPDESK_CATEGORIES,
+      DEFAULT_SLA_POLICIES,
+      DEFAULT_DOCUMENT_CATEGORIES,
+    } = await import("../lib/experience-constants");
+    for (const badge of DEFAULT_RECOGNITION_BADGES) {
+      await tx
+        .insert(recognitionBadges)
+        .values({ name: badge.name, description: badge.description, isActive: true })
+        .onConflictDoNothing({ target: recognitionBadges.name });
+    }
+    for (const category of DEFAULT_HELPDESK_CATEGORIES) {
+      await tx
+        .insert(helpdeskCategories)
+        .values({ name: category.name, queue: category.queue, isActive: true })
+        .onConflictDoNothing({ target: helpdeskCategories.name });
+    }
+    for (const policy of DEFAULT_SLA_POLICIES) {
+      await tx
+        .insert(helpdeskSlaPolicies)
+        .values({
+          name: policy.name,
+          priority: policy.priority,
+          responseHours: policy.responseHours,
+          resolutionHours: policy.resolutionHours,
+          isActive: true,
+        })
+        .onConflictDoNothing({ target: helpdeskSlaPolicies.priority });
+    }
+    for (const name of DEFAULT_DOCUMENT_CATEGORIES) {
+      await tx
+        .insert(companyDocumentCategories)
+        .values({ name, isActive: true })
+        .onConflictDoNothing({ target: companyDocumentCategories.name });
+    }
+
     const [existingAdmin] = await tx
       .select()
       .from(user)

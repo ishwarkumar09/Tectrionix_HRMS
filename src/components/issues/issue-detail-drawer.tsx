@@ -18,6 +18,7 @@ import { IssueChildTree, type ChildAccess } from "@/components/issues/issue-chil
 import { IssueCreateModal } from "@/components/issues/issue-create-modal";
 import { IssueProgressMeter } from "@/components/issues/issue-progress-meter";
 import { LinkIssueDialog } from "@/components/issues/link-issue-dialog";
+import { IssueWorkPanel } from "@/components/issues/issue-work-panel";
 import { IssueTimerControls } from "@/components/time-tracking/issue-timer-controls";
 import { ManualTimeForm } from "@/components/time-tracking/manual-time-form";
 import { activityActionLabel } from "@/lib/activity-labels";
@@ -54,6 +55,14 @@ export function IssueDetailDrawer({
   timezone,
   dateFormat,
   timeEntries,
+  watching = false,
+  labels = [],
+  attachedLabelIds = [],
+  components = [],
+  attachedComponentIds = [],
+  links = [],
+  collaborators = [],
+  memberOptions = [],
 }: {
   projectId: string;
   issue: {
@@ -68,10 +77,40 @@ export function IssueDetailDrawer({
     assigneeId: string | null;
     storyPoints: number | null;
     estimateMinutes: number | null;
+    remainingEstimateMinutes?: number | null;
     isBlocked: boolean;
     blockerReason: string | null;
+    startDate?: string | null;
     dueDate: string | null;
+    acceptanceCriteria?: string | null;
+    definitionOfDone?: string | null;
+    technicalNotes?: string | null;
+    reproductionSteps?: string | null;
+    expectedBehavior?: string | null;
+    actualBehavior?: string | null;
+    environment?: string | null;
+    resolutionNotes?: string | null;
+    businessRequirements?: string | null;
+    resolution?: string | null;
+    businessValue?: number | null;
+    risk?: string | null;
+    complexity?: string | null;
   };
+  watching?: boolean;
+  labels?: Array<{ id: string; name: string }>;
+  attachedLabelIds?: string[];
+  components?: Array<{ id: string; name: string }>;
+  attachedComponentIds?: string[];
+  links?: Array<{
+    id: string;
+    linkType: string;
+    issueId: string;
+    issueKey: string;
+    title: string;
+    direction: string;
+  }>;
+  collaborators?: Array<{ userId: string; name: string }>;
+  memberOptions?: Array<{ id: string; label: string }>;
   statuses: Option[];
   parents: Option[];
   assignees: Option[];
@@ -340,6 +379,80 @@ export function IssueDetailDrawer({
                 <Input id="drawer-due" name="dueDate" type="date" defaultValue={issue.dueDate ?? ""} />
               </Field>
             </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Start date" htmlFor="drawer-start">
+                <Input id="drawer-start" name="startDate" type="date" defaultValue={issue.startDate ?? ""} />
+              </Field>
+              <Field label="Remaining estimate (minutes)" htmlFor="drawer-remaining">
+                <Input
+                  id="drawer-remaining"
+                  name="remainingEstimateMinutes"
+                  type="number"
+                  min={0}
+                  defaultValue={issue.remainingEstimateMinutes ?? ""}
+                />
+              </Field>
+            </div>
+            <Field label="Acceptance criteria" htmlFor="drawer-acceptance">
+              <Textarea
+                id="drawer-acceptance"
+                name="acceptanceCriteria"
+                defaultValue={issue.acceptanceCriteria ?? ""}
+              />
+            </Field>
+            <Field label="Definition of done" htmlFor="drawer-dod">
+              <Textarea id="drawer-dod" name="definitionOfDone" defaultValue={issue.definitionOfDone ?? ""} />
+            </Field>
+            <Field label="Technical notes" htmlFor="drawer-notes">
+              <Textarea id="drawer-notes" name="technicalNotes" defaultValue={issue.technicalNotes ?? ""} />
+            </Field>
+            {issue.type === "BUG" ? (
+              <>
+                <Field label="Reproduction steps" htmlFor="drawer-repro">
+                  <Textarea
+                    id="drawer-repro"
+                    name="reproductionSteps"
+                    defaultValue={issue.reproductionSteps ?? ""}
+                  />
+                </Field>
+                <Field label="Expected behavior" htmlFor="drawer-expected">
+                  <Textarea
+                    id="drawer-expected"
+                    name="expectedBehavior"
+                    defaultValue={issue.expectedBehavior ?? ""}
+                  />
+                </Field>
+                <Field label="Actual behavior" htmlFor="drawer-actual">
+                  <Textarea
+                    id="drawer-actual"
+                    name="actualBehavior"
+                    defaultValue={issue.actualBehavior ?? ""}
+                  />
+                </Field>
+                <Field label="Environment" htmlFor="drawer-environment">
+                  <Input id="drawer-environment" name="environment" defaultValue={issue.environment ?? ""} />
+                </Field>
+              </>
+            ) : (
+              <>
+                <input type="hidden" name="reproductionSteps" value={issue.reproductionSteps ?? ""} />
+                <input type="hidden" name="expectedBehavior" value={issue.expectedBehavior ?? ""} />
+                <input type="hidden" name="actualBehavior" value={issue.actualBehavior ?? ""} />
+                <input type="hidden" name="environment" value={issue.environment ?? ""} />
+              </>
+            )}
+            <input type="hidden" name="businessRequirements" value={issue.businessRequirements ?? ""} />
+            <input type="hidden" name="resolution" value={issue.resolution ?? ""} />
+            <input type="hidden" name="businessValue" value={issue.businessValue ?? ""} />
+            <input type="hidden" name="risk" value={issue.risk ?? ""} />
+            <input type="hidden" name="complexity" value={issue.complexity ?? ""} />
+            <Field label="Resolution notes" htmlFor="drawer-resolution">
+              <Textarea
+                id="drawer-resolution"
+                name="resolutionNotes"
+                defaultValue={issue.resolutionNotes ?? ""}
+              />
+            </Field>
             <Button type="submit" loading={pending}>
               Save issue
             </Button>
@@ -366,6 +479,19 @@ export function IssueDetailDrawer({
             </Button>
           </form>
         ) : null}
+        <IssueWorkPanel
+          issueId={issue.id}
+          watching={watching}
+          labels={labels}
+          attachedLabelIds={attachedLabelIds}
+          components={components}
+          attachedComponentIds={attachedComponentIds}
+          links={links}
+          linkableIssues={parents.filter((parent) => parent.id !== issue.id)}
+          collaborators={collaborators}
+          memberOptions={memberOptions}
+          canEdit={canEdit}
+        />
         <section className="mt-6 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-medium text-foreground">

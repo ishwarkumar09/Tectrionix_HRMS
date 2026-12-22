@@ -62,10 +62,18 @@ export async function scheduleInterviewAction(
       .returning({ id: interviews.id });
 
     if (application.stage !== "INTERVIEW") {
+      const { candidateApplications, applicationEvents } = await import("@/db/schema");
       await db
-        .update(interviews)
-        .set({ updatedAt: new Date() })
-        .where(eq(interviews.id, created.id));
+        .update(candidateApplications)
+        .set({ stage: "INTERVIEW", updatedAt: new Date() })
+        .where(eq(candidateApplications.id, application.id));
+      await db.insert(applicationEvents).values({
+        applicationId: application.id,
+        fromStage: application.stage,
+        toStage: "INTERVIEW",
+        notes: "Interview scheduled",
+        actorId: actor.id,
+      });
     }
 
     const interviewer = await getEmployeeRecord(parsed.data.interviewerEmployeeId);

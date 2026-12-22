@@ -72,6 +72,12 @@ export function AppShell({
 
   return (
     <div className="flex h-dvh overflow-hidden bg-background">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:border focus:border-border focus:bg-card focus:px-3 focus:py-2"
+      >
+        Skip to content
+      </a>
       <aside
         suppressHydrationWarning
         className={`hidden h-full shrink-0 border-r border-border bg-header transition-[width] duration-200 lg:flex lg:flex-col ${
@@ -163,7 +169,9 @@ export function AppShell({
             <UserMenu userName={userName} canManageSettings={canManageSettings} />
           </div>
         </header>
-        <main className="page-enter min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-6 lg:px-6">{children}</main>
+        <main id="main-content" className="page-enter min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-6 lg:px-6">
+          {children}
+        </main>
       </div>
 
       <CommandPalette items={items} open={paletteOpen} onOpenChange={setPaletteOpen} />

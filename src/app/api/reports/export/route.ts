@@ -28,6 +28,7 @@ import {
   summarizeWorkload,
 } from "@/lib/report-metrics";
 import { toReportCsv } from "@/lib/reports-csv";
+import { writeAuditLog } from "@/lib/audit";
 import { getCurrentUser } from "@/lib/session";
 import { employmentStatusLabel, workflowCategoryLabel } from "@/lib/status-labels";
 import { reportQuerySchema } from "@/lib/validators/reports";
@@ -204,10 +205,18 @@ export async function GET(request: Request) {
     );
   }
 
+  await writeAuditLog({
+    actorId: user.id,
+    action: "reports.exported",
+    entityType: "report",
+    afterData: { report: filters.report },
+  });
+
   return new Response(csv, {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="${filters.report}-report.csv"`,
+      "Cache-Control": "private, no-store",
     },
   });
 }

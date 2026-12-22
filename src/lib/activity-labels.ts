@@ -16,6 +16,10 @@ const ACTIVITY_LABELS: Record<string, string> = {
   "issue.reordered": "Reordered",
   "issue.sprint_changed": "Sprint changed",
   "issue.completed_with_open_descendants": "Completed with open descendants",
+  "issue.label_added": "Label added",
+  "issue.dependency_created": "Dependency created",
+  "issue.watched": "Watch started",
+  "issue.unwatched": "Watch stopped",
 };
 
 export function activityActionLabel(action: string) {

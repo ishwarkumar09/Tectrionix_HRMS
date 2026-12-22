@@ -6,6 +6,7 @@ import { zonedLocalToUtc } from "@/lib/attendance-dates";
 import { visibleEmployeeIds } from "@/lib/employee-access";
 import { getOrganizationTimezone } from "@/lib/organization";
 import { clientKeyFromRequest, consumeRateLimit, rateLimitResponse } from "@/lib/rate-limit";
+import { writeAuditLog } from "@/lib/audit";
 import { getCurrentUser } from "@/lib/session";
 import { canViewTimeReports } from "@/lib/time-tracking";
 import { toTimeTrackingCsv } from "@/lib/time-tracking-csv";
@@ -57,10 +58,18 @@ export async function GET(request: Request) {
     to: filters.to ? zonedLocalToUtc(filters.to, "23:59", timezone) : undefined,
   });
 
+  await writeAuditLog({
+    actorId: user.id,
+    action: "time_tracking.exported",
+    entityType: "time_entry",
+    afterData: { count: rows.length },
+  });
+
   return new Response(toTimeTrackingCsv(rows), {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": 'attachment; filename="time-tracking.csv"',
+      "Cache-Control": "private, no-store",
     },
   });
 }

@@ -5,11 +5,17 @@ import { IssueCreateModal } from "@/components/issues/issue-create-modal";
 import { ProjectShortcuts } from "@/components/projects/project-shortcuts";
 import { IssueDetailDrawer } from "@/components/issues/issue-detail-drawer";
 import {
+  DeleteTransitionButton,
+  ProjectComponentForm,
+  ProjectLabelForm,
+  ProjectLifecycleForm,
   ProjectMemberForm,
   ProjectSettingsForm,
   RemoveMemberButton,
   WorkflowStatusForm,
+  WorkflowTransitionForm,
 } from "@/components/projects/project-forms";
+import { KpiCard } from "@/components/ui/kpi-card";
 import { Badge } from "@/components/ui/badge";
 import { buttonClassName } from "@/components/ui/button";
 import { DataTable } from "@/components/ui/data-table";
@@ -18,7 +24,23 @@ import { filterControlClassName } from "@/components/ui/field";
 import { FilterBar } from "@/components/ui/filter-bar";
 import { PageHeader } from "@/components/ui/page-header";
 import { TabNav } from "@/components/ui/tabs";
-import { issuePriorityLabel, issueTypeLabel, projectRoleLabel, workflowCategoryLabel } from "@/lib/status-labels";
+import { issuePriorityLabel, issueTypeLabel, projectRoleLabel, projectStatusLabel, workflowCategoryLabel } from "@/lib/status-labels";
+import {
+  getProjectOverviewMetrics,
+  isWatchingIssue,
+  listIssueCollaborators,
+  listIssueComponents,
+  listIssueLabels,
+  listIssueLinks,
+  listProjectComponents,
+  listProjectLabels,
+  listProjectMemberHistory,
+  listWorkflowTransitions,
+  recordProjectView,
+} from "@/db/queries/work";
+import { listDepartments } from "@/db/queries/departments";
+import { listBusinessUnits } from "@/db/queries/org-structure";
+import { PROJECT_METRIC_DEFINITIONS, projectHealth, ratioPercent } from "@/lib/project-metrics";
 import { projectIssueHref, searchParamsRecordToString } from "@/lib/project-issue-href";
 import { getOrganizationDateFormat, getOrganizationTimezone } from "@/lib/organization";
 import {
@@ -91,13 +113,13 @@ async function ProjectDetailContent({
 
   const { id } = await params;
   const project = await getProjectById(id);
-  if (!project || project.archivedAt) {
+  if (!project) {
     return (
       <section className="space-y-6">
         <PageHeader title="Project not found" />
         <EmptyState
           title="No project"
-          description="This project does not exist or has been archived."
+          description="This project does not exist."
         />
       </section>
     );
@@ -130,7 +152,25 @@ async function ProjectDetailContent({
   const filters = parsed.success ? parsed.data : issueListQuerySchema.parse({});
   const tab = firstValue(raw.tab) ?? "issues";
 
-  const [issues, statuses, members, users, counts, activeSprint, hierarchy] = await Promise.all([
+  await recordProjectView(project.id, access.user.id);
+  const timezone = await getOrganizationTimezone();
+  const today = getLocalWorkDate(new Date(), timezone);
+  const [
+    issues,
+    statuses,
+    members,
+    users,
+    counts,
+    activeSprint,
+    hierarchy,
+    overview,
+    labels,
+    components,
+    transitions,
+    memberHistory,
+    departments,
+    businessUnits,
+  ] = await Promise.all([
     listProjectIssues(project.id, filters),
     listWorkflowStatuses(project.id),
     listProjectMembers(project.id),
@@ -138,6 +178,13 @@ async function ProjectDetailContent({
     countProjectIssuesByStatus(project.id),
     getActiveSprint(project.id),
     getProjectHierarchySnapshot(project.id),
+    getProjectOverviewMetrics(project.id, today),
+    listProjectLabels(project.id),
+    listProjectComponents(project.id),
+    listWorkflowTransitions(project.id),
+    listProjectMemberHistory(project.id),
+    listDepartments(),
+    listBusinessUnits(),
   ]);
   const issuesWithProgress = attachHierarchyMeta(
     issues,
@@ -157,9 +204,7 @@ async function ProjectDetailContent({
 
   const selectedIssue = filters.issue ? await getIssueDetail(filters.issue) : null;
   const employee = await getEmployeeByUserId(access.user.id);
-  const timezone = await getOrganizationTimezone();
   const dateFormat = await getOrganizationDateFormat();
-  const today = getLocalWorkDate(new Date(), timezone);
   const currentSearch = searchParamsRecordToString(raw);
   const runningTimer = employee ? await getRunningTimeEntry(employee.id) : null;
   const drawer =
@@ -179,6 +224,11 @@ async function ProjectDetailContent({
           ancestors: await getIssueAncestorTrail(selectedIssue.id, project.id),
           linkableIssues: await listLinkableChildIssues(project.id, selectedIssue.id),
           parents: await listEligibleParentIssues(project.id, selectedIssue.id),
+          watching: await isWatchingIssue(selectedIssue.id, access.user.id),
+          labels: await listIssueLabels(selectedIssue.id),
+          components: await listIssueComponents(selectedIssue.id),
+          links: await listIssueLinks(selectedIssue.id),
+          collaborators: await listIssueCollaborators(selectedIssue.id),
         }
       : null;
 
@@ -186,7 +236,7 @@ async function ProjectDetailContent({
     <section className="space-y-6">
       <PageHeader
         title={project.name}
-        description={`${project.key} · ${project.description ?? "No description"}`}
+        description={`${project.key} · ${projectStatusLabel(project.status)} · ${project.description ?? "No description"}`}
         actions={
           canCreateIssue(access.user, memberRole) ? (
             <IssueCreateModal
@@ -217,34 +267,90 @@ async function ProjectDetailContent({
       />
 
       {tab === "overview" ? (
-        <div className="grid gap-4 md:grid-cols-3">
-          {counts.map((row) => (
-            <article key={row.statusId} className="rounded-2xl border border-border bg-card p-5">
-              <h2 className="text-sm font-medium text-muted">{row.statusName}</h2>
-              <p className="mt-2 text-2xl font-semibold">{row.count}</p>
-            </article>
-          ))}
-          <article className="rounded-2xl border border-border bg-card p-5">
-            <h2 className="text-sm font-medium text-muted">Active sprint</h2>
-            {activeSprint ? (
-              <div className="mt-2 space-y-1 text-sm">
-                <p className="font-medium">{activeSprint.name}</p>
-                <p className="text-muted-foreground">
-                  {sumStoryPoints(activeSprintIssues)} / {activeSprint.capacityPoints} story points
+        <div className="space-y-4">
+          <div className="grid gap-4 md:grid-cols-3 xl:grid-cols-4">
+            <KpiCard
+              label="Progress"
+              value={`${ratioPercent(overview.completedWork, overview.totalWork)}%`}
+              description={PROJECT_METRIC_DEFINITIONS.progress}
+            />
+            <KpiCard
+              label="Total work"
+              value={overview.totalWork}
+              description={PROJECT_METRIC_DEFINITIONS.totalWork}
+            />
+            <KpiCard
+              label="Completed"
+              value={overview.completedWork}
+              description={PROJECT_METRIC_DEFINITIONS.completedWork}
+            />
+            <KpiCard
+              label="Open"
+              value={overview.openWork}
+              description={PROJECT_METRIC_DEFINITIONS.openWork}
+            />
+            <KpiCard
+              label="In progress"
+              value={overview.inProgressWork}
+              description={PROJECT_METRIC_DEFINITIONS.inProgressWork}
+            />
+            <KpiCard
+              label="Blocked"
+              value={overview.blockedWork}
+              description={PROJECT_METRIC_DEFINITIONS.blockedWork}
+            />
+            <KpiCard
+              label="Overdue"
+              value={overview.overdueWork}
+              description={PROJECT_METRIC_DEFINITIONS.overdueWork}
+            />
+            <KpiCard
+              label="Logged hours"
+              value={(overview.loggedMinutes / 60).toFixed(1)}
+              description={PROJECT_METRIC_DEFINITIONS.loggedHours}
+            />
+            <KpiCard
+              label="Health"
+              value={projectHealth({
+                overdueWork: overview.overdueWork,
+                blockedWork: overview.blockedWork,
+                status: project.status,
+              })}
+              description="At risk when the project is marked at risk, has overdue work, or has more than two blocked issues."
+            />
+          </div>
+          <div className="grid gap-4 md:grid-cols-3">
+            {counts.map((row) => (
+              <article key={row.statusId} className="rounded-2xl border border-border bg-card p-5">
+                <h2 className="text-sm font-medium text-muted">{row.statusName}</h2>
+                <p className="mt-2 text-2xl font-semibold">{row.count}</p>
+              </article>
+            ))}
+            <article className="rounded-2xl border border-border bg-card p-5">
+              <h2 className="text-sm font-medium text-muted">Active sprint</h2>
+              {activeSprint ? (
+                <div className="mt-2 space-y-1 text-sm">
+                  <p className="font-medium">{activeSprint.name}</p>
+                  <p className="text-muted-foreground">
+                    {sumStoryPoints(activeSprintIssues)} / {activeSprint.capacityPoints} story points
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Capacity currently sums story points on every sprint issue, including parents and children.
+                  </p>
+                  <Link href={`/projects/${project.id}/backlog`} className="underline">
+                    Open backlog
+                  </Link>
+                </div>
+              ) : (
+                <p className="mt-2 text-sm text-muted-foreground">
+                  No active sprint.{" "}
+                  <Link href={`/projects/${project.id}/backlog`} className="underline">
+                    Plan sprints
+                  </Link>
                 </p>
-                <Link href={`/projects/${project.id}/backlog`} className="underline">
-                  Open backlog
-                </Link>
-              </div>
-            ) : (
-              <p className="mt-2 text-sm text-muted-foreground">
-                No active sprint.{" "}
-                <Link href={`/projects/${project.id}/backlog`} className="underline">
-                  Plan sprints
-                </Link>
-              </p>
-            )}
-          </article>
+              )}
+            </article>
+          </div>
         </div>
       ) : null}
 
@@ -423,13 +529,39 @@ async function ProjectDetailContent({
               </li>
             ))}
           </ul>
+          <article className="rounded-2xl border border-border bg-card p-5">
+            <h2 className="text-sm font-medium text-muted">Membership history</h2>
+            {memberHistory.length === 0 ? (
+              <p className="mt-3 text-sm text-muted-foreground">No membership changes recorded yet.</p>
+            ) : (
+              <ul className="mt-3 space-y-2 text-sm">
+                {memberHistory.map((entry) => (
+                  <li key={entry.id}>
+                    {entry.userName} · {projectRoleLabel(entry.role)} · {entry.action}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </article>
         </div>
       ) : null}
 
       {tab === "settings" ? (
         manage ? (
           <div className="space-y-4">
-            <ProjectSettingsForm project={project} users={userOptions} />
+            <ProjectSettingsForm
+              project={project}
+              users={userOptions}
+              departments={departments.map((department) => ({
+                id: department.id,
+                label: department.name,
+              }))}
+              businessUnits={businessUnits.map((unit) => ({
+                id: unit.id,
+                label: unit.name,
+              }))}
+            />
+            <ProjectLifecycleForm projectId={project.id} status={project.status} />
             <WorkflowStatusForm projectId={project.id} />
             <article className="rounded-2xl border border-border bg-card p-5">
               <h2 className="text-sm font-medium text-muted">Workflow statuses</h2>
@@ -438,6 +570,45 @@ async function ProjectDetailContent({
                   <li key={status.id}>
                     {status.name} · {workflowCategoryLabel(status.category)}
                   </li>
+                ))}
+              </ul>
+            </article>
+            <WorkflowTransitionForm
+              projectId={project.id}
+              statuses={statuses.map((status) => ({ id: status.id, name: status.name }))}
+            />
+            <article className="rounded-2xl border border-border bg-card p-5">
+              <h2 className="text-sm font-medium text-muted">Workflow transitions</h2>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Existing projects start with open transitions between current statuses. Removing a transition blocks that status change.
+              </p>
+              <ul className="mt-3 space-y-2 text-sm">
+                {transitions.map((transition) => (
+                  <li key={transition.id} className="flex items-center justify-between gap-2">
+                    <span>
+                      {statuses.find((status) => status.id === transition.fromStatusId)?.name} →{" "}
+                      {statuses.find((status) => status.id === transition.toStatusId)?.name}
+                    </span>
+                    <DeleteTransitionButton transitionId={transition.id} />
+                  </li>
+                ))}
+              </ul>
+            </article>
+            <ProjectLabelForm projectId={project.id} />
+            <article className="rounded-2xl border border-border bg-card p-5">
+              <h2 className="text-sm font-medium text-muted">Labels</h2>
+              <ul className="mt-3 space-y-2 text-sm">
+                {labels.map((label) => (
+                  <li key={label.id}>{label.name}</li>
+                ))}
+              </ul>
+            </article>
+            <ProjectComponentForm projectId={project.id} users={userOptions} />
+            <article className="rounded-2xl border border-border bg-card p-5">
+              <h2 className="text-sm font-medium text-muted">Components</h2>
+              <ul className="mt-3 space-y-2 text-sm">
+                {components.map((component) => (
+                  <li key={component.id}>{component.name}</li>
                 ))}
               </ul>
             </article>
@@ -494,6 +665,14 @@ async function ProjectDetailContent({
             source: entry.source,
             startedAt: entry.startedAt.toISOString(),
           }))}
+          watching={drawer.watching}
+          labels={labels}
+          attachedLabelIds={drawer.labels.map((label) => label.id)}
+          components={components.map((component) => ({ id: component.id, name: component.name }))}
+          attachedComponentIds={drawer.components.map((component) => component.id)}
+          links={drawer.links}
+          collaborators={drawer.collaborators}
+          memberOptions={members.map((member) => ({ id: member.userId, label: member.name }))}
         />
       ) : null}
     </section>

@@ -6,7 +6,14 @@ export function ProjectSectionNav({
   current,
 }: {
   projectId: string;
-  current: "issues" | "overview" | "members" | "settings" | "board" | "backlog" | "standup";
+  current:
+    | "issues"
+    | "overview"
+    | "members"
+    | "settings"
+    | "board"
+    | "backlog"
+    | "standup";
 }) {
   return (
     <div className="space-y-2">

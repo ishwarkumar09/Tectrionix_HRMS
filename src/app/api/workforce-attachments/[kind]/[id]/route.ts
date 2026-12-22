@@ -5,12 +5,18 @@ import { readWorkforceAttachment } from "@/lib/document-storage";
 import { canViewEmployee } from "@/lib/employee-access";
 import { canReviewAttendanceCorrection } from "@/lib/attendance-corrections";
 import { canReviewLeaveRequest } from "@/lib/leave-access";
+import { writeAuditLog } from "@/lib/audit";
+import { limitSensitiveRequest } from "@/lib/sensitive-request";
 import { getCurrentUser } from "@/lib/session";
 
 export async function GET(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ kind: string; id: string }> },
 ) {
+  const limited = limitSensitiveRequest(request, "workforce-download");
+  if (limited) {
+    return limited;
+  }
   const user = await getCurrentUser();
   if (!user) {
     return new Response("Unauthorized", { status: 401 });
@@ -38,6 +44,12 @@ export async function GET(
       return new Response("Forbidden", { status: 403 });
     }
     const bytes = await readWorkforceAttachment(request.attachmentStorageKey);
+    await writeAuditLog({
+      actorId: user.id,
+      action: "leave.attachment_downloaded",
+      entityType: "leave_request",
+      entityId: request.id,
+    });
     return new Response(bytes, {
       headers: {
         "Content-Type": request.attachmentMimeType ?? "application/octet-stream",
@@ -65,6 +77,12 @@ export async function GET(
       return new Response("Forbidden", { status: 403 });
     }
     const bytes = await readWorkforceAttachment(request.attachmentStorageKey);
+    await writeAuditLog({
+      actorId: user.id,
+      action: "attendance.attachment_downloaded",
+      entityType: "attendance_correction",
+      entityId: request.id,
+    });
     return new Response(bytes, {
       headers: {
         "Content-Type": request.attachmentMimeType ?? "application/octet-stream",

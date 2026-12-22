@@ -15,6 +15,8 @@ type OrganizationSettingsFormProps = {
   timezone: string;
   dateFormat: string;
   weekStartsOn: number;
+  auditRetentionDays: number;
+  documentRetentionDays: number;
   timeZones: string[];
 };
 
@@ -23,6 +25,8 @@ export function OrganizationSettingsForm({
   timezone,
   dateFormat,
   weekStartsOn,
+  auditRetentionDays,
+  documentRetentionDays,
   timeZones,
 }: OrganizationSettingsFormProps) {
   const router = useRouter();
@@ -87,6 +91,38 @@ export function OrganizationSettingsForm({
               </option>
             ))}
           </Select>
+        </Field>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field
+          label="Audit retention (days)"
+          htmlFor="auditRetentionDays"
+          hint="Expired audit rows older than this are removed by the reminders job."
+        >
+          <Input
+            id="auditRetentionDays"
+            name="auditRetentionDays"
+            type="number"
+            min={30}
+            max={3650}
+            defaultValue={auditRetentionDays}
+            required
+          />
+        </Field>
+        <Field
+          label="Document retention (days)"
+          htmlFor="documentRetentionDays"
+          hint="Archived documents stay stored until an administrator archives or replaces them. This value records the retention policy."
+        >
+          <Input
+            id="documentRetentionDays"
+            name="documentRetentionDays"
+            type="number"
+            min={30}
+            max={3650}
+            defaultValue={documentRetentionDays}
+            required
+          />
         </Field>
       </div>
       <FormError message={error} />

@@ -56,11 +56,13 @@ async function SettingsContent() {
         description={`Dates, times, and week start follow ${timezone}. These settings apply across attendance, leave, reports, and project work.`}
       />
       <OrganizationSettingsForm
-        key={`${settings.organizationName}-${settings.timezone}-${dateFormat}-${settings.weekStartsOn}`}
+        key={`${settings.organizationName}-${settings.timezone}-${dateFormat}-${settings.weekStartsOn}-${settings.auditRetentionDays}-${settings.documentRetentionDays}`}
         organizationName={settings.organizationName}
         timezone={settings.timezone}
         dateFormat={dateFormat}
         weekStartsOn={settings.weekStartsOn}
+        auditRetentionDays={settings.auditRetentionDays}
+        documentRetentionDays={settings.documentRetentionDays}
         timeZones={listSupportedTimeZones([settings.timezone])}
       />
     </section>

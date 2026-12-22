@@ -25,6 +25,16 @@ describe("core role journeys", () => {
     expect(nav).toContain("/attendance/shifts");
     expect(nav).toContain("/timesheets");
     expect(nav).toContain("/projects");
+    expect(nav).toContain("/people/my-onboarding");
+    expect(nav).toContain("/people/my-exit");
+    expect(nav).toContain("/payroll/my-payslips");
+    expect(nav).toContain("/payroll/my-expenses");
+    expect(nav).toContain("/talent/my-reviews");
+    expect(nav).toContain("/talent/my-goals");
+    expect(nav).toContain("/talent/my-learning");
+    expect(nav).not.toContain("/talent/cycles");
+    expect(nav).not.toContain("/payroll/periods");
+    expect(nav).not.toContain("/hiring/requisitions");
     expect(nav).not.toContain("/reports");
     expect(nav).not.toContain("/settings");
     expect(canViewHrReports(employee)).toBe(false);
@@ -38,6 +48,11 @@ describe("core role journeys", () => {
     ]);
     expect(nav).toContain("/attendance/team");
     expect(nav).toContain("/leave/team-requests");
+    expect(nav).toContain("/payroll/expenses");
+    expect(nav).toContain("/talent/reviews");
+    expect(nav).toContain("/talent/goals");
+    expect(nav).not.toContain("/talent/succession");
+    expect(nav).not.toContain("/payroll/compensation");
     expect(nav).toContain("/reports");
     expect(canViewHrReports(manager)).toBe(true);
     expect(
@@ -57,7 +72,17 @@ describe("core role journeys", () => {
     expect(nav).toContain("/people/employees");
     expect(nav).toContain("/reports");
     expect(nav).toContain("/attendance/shifts");
+    expect(nav).toContain("/hiring/requisitions");
+    expect(nav).toContain("/people/onboarding");
+    expect(nav).toContain("/people/probation");
+    expect(nav).toContain("/people/exits");
+    expect(nav).toContain("/payroll/periods");
+    expect(nav).toContain("/payroll/statutory");
+    expect(nav).toContain("/talent/cycles");
+    expect(nav).toContain("/talent/succession");
     expect(hr.permissions).toContain("leave.manage_policy");
+    expect(hr.permissions).toContain("hiring.manage");
+    expect(hr.permissions).toContain("lifecycle.manage");
     expect(hr.permissions).toContain("attendance.manage");
     expect(hr.permissions).toContain("shifts.manage");
     expect(hr.permissions).toContain("leave.adjust");

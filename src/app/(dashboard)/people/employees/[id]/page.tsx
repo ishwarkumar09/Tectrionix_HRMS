@@ -42,6 +42,12 @@ import {
   listLeaveRequests,
 } from "@/db/queries/leave";
 import { listAssignedIssues } from "@/db/queries/projects";
+import {
+  listCourseEnrollments,
+  listEmployeeSkills,
+  listObjectives,
+  listPerformanceReviews,
+} from "@/db/queries/talent";
 import { filterIssuesByVisibleProjects } from "@/lib/visible-assigned-issues";
 import type { CurrentUser } from "@/lib/session";
 import { listTimeEntries } from "@/db/queries/time-tracking";
@@ -75,6 +81,7 @@ import { getViewerEmployeeScope } from "@/lib/employee-viewer";
 import { employeeDisplayName } from "@/lib/hrms-constants";
 import { hasPermission } from "@/lib/permission-check";
 import { requirePageAccess } from "@/lib/page-access";
+import { talentStatusLabel } from "@/lib/talent-constants";
 
 const TABS = [
   { id: "overview", label: "Overview" },
@@ -89,6 +96,7 @@ const TABS = [
   { id: "work", label: "Projects & Issues" },
   { id: "time", label: "Time Entries" },
   { id: "activity", label: "Activity" },
+  { id: "talent", label: "Talent" },
 ] as const;
 
 type TabId = (typeof TABS)[number]["id"];
@@ -315,6 +323,9 @@ async function EmployeeDetailContent({
       ) : null}
       {tab === "time" ? (
         <EmployeeTimeTab employeeId={detail.employee.id} />
+      ) : null}
+      {tab === "talent" ? (
+        <EmployeeTalentTab employeeId={detail.employee.id} />
       ) : null}
       {tab === "activity" ? (
         canReadAudit ? (
@@ -794,6 +805,85 @@ function InfoCard({
         ))}
       </dl>
     </article>
+  );
+}
+
+async function EmployeeTalentTab({ employeeId }: { employeeId: string }) {
+  const [reviews, goals, learning, skills] = await Promise.all([
+    listPerformanceReviews({ employeeId }),
+    listObjectives({ ownerEmployeeId: employeeId }),
+    listCourseEnrollments({ employeeId }),
+    listEmployeeSkills(employeeId),
+  ]);
+  return (
+    <div className="grid gap-4 lg:grid-cols-2">
+      <article className="rounded-2xl border border-border bg-card p-4">
+        <h2 className="text-sm font-medium">Reviews</h2>
+        {reviews.length === 0 ? (
+          <p className="mt-2 text-sm text-muted-foreground">No performance reviews yet.</p>
+        ) : (
+          <ul className="mt-3 space-y-2 text-sm">
+            {reviews.map((row) => (
+              <li key={row.id}>
+                <Link href={`/talent/reviews/${row.id}`} className="underline-offset-4 hover:underline">
+                  {row.cycleName}
+                </Link>
+                {` · ${talentStatusLabel(row.status)}`}
+                {row.overallRating ? ` · ${row.overallRating}` : ""}
+              </li>
+            ))}
+          </ul>
+        )}
+      </article>
+      <article className="rounded-2xl border border-border bg-card p-4">
+        <h2 className="text-sm font-medium">Goals</h2>
+        {goals.length === 0 ? (
+          <p className="mt-2 text-sm text-muted-foreground">No goals yet.</p>
+        ) : (
+          <ul className="mt-3 space-y-2 text-sm">
+            {goals.map((row) => (
+              <li key={row.id}>
+                <Link href={`/talent/goals/${row.id}`} className="underline-offset-4 hover:underline">
+                  {row.title}
+                </Link>
+                {` · ${row.progress}% · ${talentStatusLabel(row.status)}`}
+              </li>
+            ))}
+          </ul>
+        )}
+      </article>
+      <article className="rounded-2xl border border-border bg-card p-4">
+        <h2 className="text-sm font-medium">Learning</h2>
+        {learning.length === 0 ? (
+          <p className="mt-2 text-sm text-muted-foreground">No course enrollments yet.</p>
+        ) : (
+          <ul className="mt-3 space-y-2 text-sm">
+            {learning.map((row) => (
+              <li key={row.id}>
+                <Link href={`/talent/courses/${row.courseId}`} className="underline-offset-4 hover:underline">
+                  {row.courseTitle}
+                </Link>
+                {` · ${talentStatusLabel(row.status)} · ${row.progress}%`}
+              </li>
+            ))}
+          </ul>
+        )}
+      </article>
+      <article className="rounded-2xl border border-border bg-card p-4">
+        <h2 className="text-sm font-medium">Skills</h2>
+        {skills.length === 0 ? (
+          <p className="mt-2 text-sm text-muted-foreground">No skill assessments yet.</p>
+        ) : (
+          <ul className="mt-3 space-y-2 text-sm">
+            {skills.map((row) => (
+              <li key={row.id}>
+                {row.skillName} · level {row.level}
+              </li>
+            ))}
+          </ul>
+        )}
+      </article>
+    </div>
   );
 }
 

@@ -36,6 +36,14 @@ Never put server secrets in `NEXT_PUBLIC_*` variables. Never commit `.env.local`
 
 Confirm these organization decisions before using attendance or leave data operationally: timezone, leave year, half-day policy, checkout with a running timer, and correction approvers. Defaults are listed in `PROJECT_SPEC.md` section 21.
 
+## Health and headers
+
+`GET /api/health` is public. It returns `{ ok, database, time }` and HTTP 503 when PostgreSQL is unreachable. Responses are not cached.
+
+Application responses send `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`, and a Content-Security-Policy. Production also sends HSTS.
+
+Unauthenticated `/api/*` calls return JSON 401. Browser pages still redirect to `/login`.
+
 ## Reminder job
 
 Due-date and leave-approval reminders run when authenticated pages load. For a scheduled sweep, call:
@@ -45,7 +53,7 @@ curl -X POST "$NEXT_PUBLIC_APP_URL/api/jobs/reminders" \
   -H "Authorization: Bearer $CRON_SECRET"
 ```
 
-Retries are safe because notifications use a per-user dedupe key.
+Retries are safe because notifications use a per-user dedupe key. The same job also deletes expired sessions, audit rows older than the configured retention, and sanitized error events older than 90 days.
 
 ## Backup
 
@@ -55,7 +63,9 @@ Create a logical backup:
 pg_dump --format=custom --file=tectrionix_hrms.dump "$DATABASE_URL"
 ```
 
-Store dumps outside the application host. Include the dump date in the filename.
+Or run `npm run db:backup`. Store dumps outside the application host. Include the dump date in the filename.
+
+After restore, run `npm run db:integrity` to confirm employee, leave-ledger, issue-parent, and open-attendance checks.
 
 ## Restore
 
@@ -66,6 +76,8 @@ Store dumps outside the application host. Include the dump date in the filename.
 createdb tectrionix_hrms_restore
 pg_restore --dbname=postgresql://USER@localhost:5432/tectrionix_hrms_restore tectrionix_hrms.dump
 ```
+
+`npm run db:restore -- tectrionix_hrms.dump` restores into the database named by `DATABASE_URL`.
 
 3. Point `DATABASE_URL` at the restored database.
 4. Run `npm run db:migrate` to apply any migrations newer than the dump.

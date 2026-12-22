@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { listRecentSearchesAction } from "@/actions/automation/operations";
 import { globalSearchAction, type GlobalSearchHit } from "@/actions/search/global-search";
 import { Dialog } from "@/components/ui/dialog";
 import { controlClassName } from "@/components/ui/field";
@@ -22,12 +23,18 @@ export function CommandPalette({
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<GlobalSearchHit[]>([]);
+  const [recent, setRecent] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
   const commands = useMemo(() => flattenNavigation(items), [items]);
   const filtered = commands.filter((item) =>
     item.label.toLowerCase().includes(query.trim().toLowerCase()),
   );
   const visibleHits = query.trim().length >= 2 ? hits : [];
+  const options = [
+    ...visibleHits.map((hit) => ({ key: `${hit.type}-${hit.id}`, label: hit.label, href: hit.href, meta: hit.type })),
+    ...filtered.map((item) => ({ key: `${item.href}-${item.label}`, label: item.label, href: item.href, meta: "Page" })),
+  ];
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -40,6 +47,15 @@ export function CommandPalette({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [onOpenChange, open]);
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    void listRecentSearchesAction()
+      .then(setRecent)
+      .catch(() => setRecent([]));
+  }, [open]);
 
   useEffect(() => {
     const value = query.trim();
@@ -67,26 +83,66 @@ export function CommandPalette({
   }
 
   return (
-    <Dialog open={open} title="Search" description="Find pages, people, departments, designations, projects, and issues." onClose={closePalette}>
+    <Dialog
+      open={open}
+      title="Search"
+      description="Find pages, people, leave, attendance, job openings, tickets, documents, and other authorized records."
+      onClose={closePalette}
+    >
       <input
         autoFocus
         value={query}
-        onChange={(event) => setQuery(event.target.value)}
+        onChange={(event) => {
+          setQuery(event.target.value);
+          setActiveIndex(0);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "ArrowDown") {
+            event.preventDefault();
+            setActiveIndex((index) => Math.min(index + 1, Math.max(options.length - 1, 0)));
+          }
+          if (event.key === "ArrowUp") {
+            event.preventDefault();
+            setActiveIndex((index) => Math.max(index - 1, 0));
+          }
+          if (event.key === "Enter" && options[activeIndex]) {
+            event.preventDefault();
+            go(options[activeIndex].href);
+          }
+        }}
         placeholder="Search pages or records"
         aria-label="Search pages or records"
         className={cn(controlClassName, "mb-3")}
       />
       <div className="max-h-80 space-y-3 overflow-y-auto">
         {loading ? <p className="px-2 text-sm text-muted-foreground">Searching...</p> : null}
+        {query.trim().length < 2 && recent.length > 0 ? (
+          <div>
+            <p className="px-2 text-xs font-medium uppercase tracking-wide text-muted">Recent searches</p>
+            {recent.map((item) => (
+              <button
+                key={item}
+                type="button"
+                onClick={() => setQuery(item)}
+                className="flex w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-hover"
+              >
+                {item}
+              </button>
+            ))}
+          </div>
+        ) : null}
         {visibleHits.length > 0 ? (
           <div>
             <p className="px-2 text-xs font-medium uppercase tracking-wide text-muted">Records</p>
-            {visibleHits.map((hit) => (
+            {visibleHits.map((hit, index) => (
               <button
                 key={`${hit.type}-${hit.id}`}
                 type="button"
                 onClick={() => go(hit.href)}
-                className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm hover:bg-hover"
+                className={cn(
+                  "flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm hover:bg-hover",
+                  activeIndex === index ? "bg-hover" : "",
+                )}
               >
                 <span>{hit.label}</span>
                 <span className="text-xs text-muted-foreground">{hit.type}</span>
@@ -99,12 +155,15 @@ export function CommandPalette({
           {filtered.length === 0 && visibleHits.length === 0 && !loading ? (
             <p className="px-2 py-4 text-sm text-muted-foreground">No matching pages or records.</p>
           ) : (
-            filtered.map((item) => (
+            filtered.map((item, index) => (
               <button
                 key={`${item.href}-${item.label}`}
                 type="button"
                 onClick={() => go(item.href)}
-                className="flex w-full rounded-lg px-3 py-2 text-left text-sm text-foreground hover:bg-hover"
+                className={cn(
+                  "flex w-full rounded-lg px-3 py-2 text-left text-sm text-foreground hover:bg-hover",
+                  activeIndex === visibleHits.length + index ? "bg-hover" : "",
+                )}
               >
                 {item.label}
               </button>

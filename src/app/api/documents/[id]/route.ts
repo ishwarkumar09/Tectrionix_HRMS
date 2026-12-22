@@ -4,12 +4,17 @@ import { readPrivateDocument } from "@/lib/document-storage";
 import { canViewEmployee } from "@/lib/employee-access";
 import { canReadEmployeeDocuments } from "@/lib/employee-field-access";
 import { writeAuditLog } from "@/lib/audit";
+import { limitSensitiveRequest } from "@/lib/sensitive-request";
 import { getCurrentUser } from "@/lib/session";
 
 export async function GET(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
+  const limited = limitSensitiveRequest(request, "document-download");
+  if (limited) {
+    return limited;
+  }
   const user = await getCurrentUser();
   if (!user) {
     return new Response("Unauthorized", { status: 401 });

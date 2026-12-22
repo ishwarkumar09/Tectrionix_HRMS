@@ -1,8 +1,10 @@
+import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { notifications } from "@/db/schema";
+import { notificationPreferences, notifications } from "@/db/schema";
 
 export {
   extractMentionTokens,
+  notificationCategory,
   notificationDedupeKey,
   notificationHref,
 } from "@/lib/notification-links";
@@ -17,7 +19,23 @@ export type NotificationInput = {
   dedupeKey: string;
 };
 
+async function inAppEnabled(userId: string, type: string) {
+  const { notificationCategory } = await import("@/lib/notification-links");
+  const category = notificationCategory(type);
+  const [row] = await db
+    .select({ inApp: notificationPreferences.inApp })
+    .from(notificationPreferences)
+    .where(
+      and(eq(notificationPreferences.userId, userId), eq(notificationPreferences.category, category)),
+    )
+    .limit(1);
+  return row?.inApp ?? true;
+}
+
 export async function writeNotification(input: NotificationInput) {
+  if (!(await inAppEnabled(input.userId, input.type))) {
+    return;
+  }
   await db
     .insert(notifications)
     .values({

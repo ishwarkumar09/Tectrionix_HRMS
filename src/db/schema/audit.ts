@@ -23,3 +23,17 @@ export const auditLogs = pgTable(
     index("audit_logs_created_at_idx").on(table.createdAt),
   ],
 );
+
+export const appErrorEvents = pgTable(
+  "app_error_events",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    digest: text("digest"),
+    message: text("message").notNull(),
+    path: text("path"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [index("app_error_events_created_at_idx").on(table.createdAt)],
+);

@@ -15,20 +15,22 @@ export async function updateOrganizationSettingsAction(
 ): Promise<ActionResult<{ id: string }>> {
   try {
     const user = await requirePermission("settings.manage");
+    const current = await getOrganizationSettings();
+    if (!current) {
+      return fail("Organization settings have not been seeded yet.");
+    }
+
     const parsed = organizationSettingsSchema.safeParse({
       organizationName: formData.get("organizationName"),
       timezone: formData.get("timezone"),
       dateFormat: formData.get("dateFormat"),
       weekStartsOn: formData.get("weekStartsOn"),
+      auditRetentionDays: formData.get("auditRetentionDays") ?? current.auditRetentionDays,
+      documentRetentionDays: formData.get("documentRetentionDays") ?? current.documentRetentionDays,
     });
 
     if (!parsed.success) {
       return fail(parsed.error.issues[0]?.message ?? "Invalid settings.");
-    }
-
-    const current = await getOrganizationSettings();
-    if (!current) {
-      return fail("Organization settings have not been seeded yet.");
     }
 
     const [updated] = await db
@@ -38,6 +40,8 @@ export async function updateOrganizationSettingsAction(
         timezone: parsed.data.timezone,
         dateFormat: parsed.data.dateFormat,
         weekStartsOn: parsed.data.weekStartsOn,
+        auditRetentionDays: parsed.data.auditRetentionDays,
+        documentRetentionDays: parsed.data.documentRetentionDays,
         updatedAt: new Date(),
       })
       .where(eq(organizationSettings.id, current.id))
@@ -53,6 +57,8 @@ export async function updateOrganizationSettingsAction(
         timezone: current.timezone,
         dateFormat: current.dateFormat,
         weekStartsOn: current.weekStartsOn,
+        auditRetentionDays: current.auditRetentionDays,
+        documentRetentionDays: current.documentRetentionDays,
       },
       afterData: parsed.data,
     });

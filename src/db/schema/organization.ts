@@ -16,6 +16,8 @@ export const organizationSettings = pgTable("organization_settings", {
   timezone: text("timezone").notNull().default("Asia/Kolkata"),
   dateFormat: text("date_format").notNull().default("dd MMM yyyy"),
   weekStartsOn: integer("week_starts_on").notNull().default(1),
+  auditRetentionDays: integer("audit_retention_days").notNull().default(2555),
+  documentRetentionDays: integer("document_retention_days").notNull().default(2555),
   createdAt: timestamp("created_at", { withTimezone: true })
     .defaultNow()
     .notNull(),

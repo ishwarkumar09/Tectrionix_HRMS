@@ -15,6 +15,12 @@ import {
   UserRound,
   Users,
   ClipboardList,
+  UserPlus,
+  Wallet,
+  Target,
+  HeartHandshake,
+  Workflow,
+  Sparkles,
 } from "lucide-react";
 import type { NavItem } from "@/lib/navigation";
 import { cn } from "@/lib/cn";
@@ -27,6 +33,12 @@ const ICONS: Record<string, typeof LayoutDashboard> = {
   "/people/employees": Users,
   "/team": Users,
   "/people/organization": Users,
+  "/hiring/requisitions": UserPlus,
+  "/payroll/my-payslips": Wallet,
+  "/talent/my-reviews": Target,
+  "/experience/announcements": HeartHandshake,
+  "/payroll/compensation": Wallet,
+  "/people/onboarding": UserPlus,
   "/attendance/my-attendance": CalendarDays,
   "/attendance/shifts": CalendarDays,
   "/attendance/roster": CalendarDays,
@@ -34,6 +46,9 @@ const ICONS: Record<string, typeof LayoutDashboard> = {
   "/leave/my-requests": ClipboardList,
   "/time-tracking": Clock3,
   "/reports": ClipboardList,
+  "/analytics": ClipboardList,
+  "/assistant": Sparkles,
+  "/automation/workflows": Workflow,
   "/notifications": Bell,
   "/settings": Settings,
 };

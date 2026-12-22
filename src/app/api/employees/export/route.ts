@@ -9,6 +9,7 @@ import { hasPermission } from "@/lib/permission-check";
 import { getCurrentUser } from "@/lib/session";
 import { employeeListQuerySchema } from "@/lib/validators/employees";
 import { writeAuditLog } from "@/lib/audit";
+import { limitSensitiveRequest } from "@/lib/sensitive-request";
 
 function csvEscape(value: string) {
   if (/[",\n]/.test(value)) {
@@ -18,6 +19,10 @@ function csvEscape(value: string) {
 }
 
 export async function GET(request: Request) {
+  const limited = limitSensitiveRequest(request, "employees-export");
+  if (limited) {
+    return limited;
+  }
   const user = await getCurrentUser();
   if (!user) {
     return new Response("Unauthorized", { status: 401 });

@@ -56,6 +56,13 @@ export function UserMenu({
           >
             My profile
           </Link>
+          <Link
+            href="/account/sessions"
+            className="block rounded-lg px-3 py-2 text-sm hover:bg-hover"
+            onClick={() => setOpen(false)}
+          >
+            Sessions
+          </Link>
           {canManageSettings ? (
             <Link
               href="/settings"

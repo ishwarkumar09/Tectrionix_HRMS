@@ -1,5 +1,10 @@
 import { hasPermission } from "@/lib/permission-check";
 import type { ProjectRole } from "@/lib/project-constants";
+import {
+  isProjectContributorRole,
+  isProjectLeadRole,
+  projectRoleHasCapability,
+} from "@/lib/project-role-permissions";
 
 type AccessUser = {
   id: string;
@@ -32,7 +37,21 @@ export function canManageProject(
   if (isProjectAdmin(user) || hasPermission(user, "projects.delete")) {
     return true;
   }
-  return hasPermission(user, "projects.update") && membershipRole === "LEAD";
+  return hasPermission(user, "projects.update") && isProjectLeadRole(membershipRole);
+}
+
+export function canChangeProjectLifecycle(
+  user: AccessUser,
+  membershipRole: ProjectRole | null,
+) {
+  return canManageProject(user, membershipRole);
+}
+
+export function canManageProjectMembers(
+  user: AccessUser,
+  membershipRole: ProjectRole | null,
+) {
+  return canManageProject(user, membershipRole);
 }
 
 export function canCreateIssue(
@@ -45,7 +64,7 @@ export function canCreateIssue(
   if (isProjectAdmin(user)) {
     return true;
   }
-  return membershipRole === "LEAD" || membershipRole === "MEMBER";
+  return isProjectLeadRole(membershipRole) || isProjectContributorRole(membershipRole);
 }
 
 export function canUpdateIssue(
@@ -56,11 +75,21 @@ export function canUpdateIssue(
   if (!canViewProject(user, membershipRole)) {
     return false;
   }
-  if (isProjectAdmin(user) || membershipRole === "LEAD") {
+  if (isProjectAdmin(user) || isProjectLeadRole(membershipRole)) {
     return hasPermission(user, "issues.update") || isProjectAdmin(user);
   }
-  if (membershipRole === "VIEWER" || !hasPermission(user, "issues.update")) {
+  if (
+    !membershipRole ||
+    (!projectRoleHasCapability(membershipRole, "updateOwnIssue") &&
+      !projectRoleHasCapability(membershipRole, "updateAnyIssue"))
+  ) {
     return false;
+  }
+  if (!hasPermission(user, "issues.update")) {
+    return false;
+  }
+  if (projectRoleHasCapability(membershipRole, "updateAnyIssue")) {
+    return true;
   }
   return issue.assigneeId === user.id || issue.reporterId === user.id;
 }
@@ -74,7 +103,7 @@ export function canAssignIssue(
   }
   return (
     hasPermission(user, "issues.assign") &&
-    (membershipRole === "LEAD" || membershipRole === "MEMBER")
+    (isProjectLeadRole(membershipRole) || isProjectContributorRole(membershipRole))
   );
 }
 
@@ -82,10 +111,16 @@ export function canDeleteIssue(
   user: AccessUser,
   membershipRole: ProjectRole | null,
 ) {
-  if (isProjectAdmin(user) || hasPermission(user, "issues.delete")) {
-    return membershipRole !== "VIEWER" || isProjectAdmin(user);
+  if (isProjectAdmin(user)) {
+    return true;
   }
-  return membershipRole === "LEAD";
+  if (hasPermission(user, "issues.delete")) {
+    return membershipRole !== "VIEWER" && membershipRole !== "STAKEHOLDER";
+  }
+  return (
+    isProjectLeadRole(membershipRole) ||
+    projectRoleHasCapability(membershipRole, "deleteIssue")
+  );
 }
 
 export function canCommentOnIssue(
@@ -95,7 +130,11 @@ export function canCommentOnIssue(
   if (!canViewProject(user, membershipRole)) {
     return false;
   }
-  return isProjectAdmin(user) || membershipRole === "LEAD" || membershipRole === "MEMBER";
+  return (
+    isProjectAdmin(user) ||
+    isProjectLeadRole(membershipRole) ||
+    projectRoleHasCapability(membershipRole, "comment")
+  );
 }
 
 export function canManageSprints(
@@ -110,7 +149,9 @@ export function canManageSprints(
   }
   return (
     hasPermission(user, "sprints.manage") &&
-    (membershipRole === "LEAD" || membershipRole === "MEMBER")
+    (isProjectLeadRole(membershipRole) ||
+      isProjectContributorRole(membershipRole) ||
+      projectRoleHasCapability(membershipRole, "manageSprints"))
   );
 }
 
@@ -134,6 +175,50 @@ export function canMoveSprintIssues(
   }
   return (
     hasPermission(user, "issues.update") &&
-    (membershipRole === "LEAD" || membershipRole === "MEMBER")
+    (isProjectLeadRole(membershipRole) || isProjectContributorRole(membershipRole))
   );
+}
+
+export function canManageWorkflow(
+  user: AccessUser,
+  membershipRole: ProjectRole | null,
+) {
+  return canManageProject(user, membershipRole);
+}
+
+export function canManageLabels(
+  user: AccessUser,
+  membershipRole: ProjectRole | null,
+) {
+  if (!canViewProject(user, membershipRole)) {
+    return false;
+  }
+  return (
+    isProjectAdmin(user) ||
+    canManageProject(user, membershipRole) ||
+    (hasPermission(user, "issues.update") &&
+      projectRoleHasCapability(membershipRole, "manageLabels"))
+  );
+}
+
+export function canManageComponents(
+  user: AccessUser,
+  membershipRole: ProjectRole | null,
+) {
+  return canManageProject(user, membershipRole);
+}
+
+export function canManageIssueLinks(
+  user: AccessUser,
+  membershipRole: ProjectRole | null,
+  issue: { assigneeId: string | null; reporterId: string },
+) {
+  return canUpdateIssue(user, membershipRole, issue);
+}
+
+export function canWatchIssue(
+  user: AccessUser,
+  membershipRole: ProjectRole | null,
+) {
+  return canViewProject(user, membershipRole);
 }

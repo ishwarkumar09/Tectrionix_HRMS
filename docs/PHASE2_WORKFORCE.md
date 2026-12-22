@@ -203,4 +203,4 @@ Not claimed as browser-tested in this closeout:
 - Leave balance adjustment writes a ledger row and does not yet include a separate approval step
 - Holiday office matching depends on the employee office assignment
 
-Phase 3 hiring and lifecycle should start only after this Phase 2 closeout is accepted.
+Phase 3 hiring and lifecycle is documented in `docs/PHASE3_HIRING.md`.

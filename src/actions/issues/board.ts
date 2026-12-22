@@ -29,6 +29,7 @@ import {
   sortByRank,
 } from "@/lib/rank";
 import { moveBoardIssueSchema } from "@/lib/validators/projects";
+import { assertIssueWorkflowTransition } from "@/actions/work/foundation";
 
 function revalidateBoard(projectId: string) {
   revalidatePath("/projects");
@@ -75,6 +76,11 @@ export async function moveBoardIssueAction(input: {
     const status = await getWorkflowStatusById(parsed.data.statusId);
     if (!status || status.projectId !== issue.projectId) {
       return fail("Choose a workflow status from this project.");
+    }
+    try {
+      await assertIssueWorkflowTransition(issue.projectId, issue.statusId, status.id);
+    } catch (error) {
+      return fail(error instanceof Error ? error.message : "Invalid workflow transition.");
     }
     const currentStatus = await getWorkflowStatusById(issue.statusId);
     if (!currentStatus) {

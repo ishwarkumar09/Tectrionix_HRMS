@@ -20,6 +20,8 @@ export const organizationSettingsSchema = z.object({
     .int()
     .min(0)
     .max(6),
+  auditRetentionDays: z.coerce.number().int().min(30).max(3650).default(2555),
+  documentRetentionDays: z.coerce.number().int().min(30).max(3650).default(2555),
 });
 
 export type OrganizationSettingsInput = z.infer<

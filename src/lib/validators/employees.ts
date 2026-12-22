@@ -57,8 +57,6 @@ export const employeeWriteSchema = z.object({
   jobLevelId: optionalUuid,
 });
 
-export type EmployeeWriteInput = z.infer<typeof employeeWriteSchema>;
-
 export const employeeSelfUpdateSchema = z.object({
   phone: optionalText,
 });
