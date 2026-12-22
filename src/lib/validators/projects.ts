@@ -540,6 +540,19 @@ export const savedViewSchema = z.object({
   queryConfig: z.string().optional().default("{}"),
   columns: z.string().optional().default(LIST_VIEW_COLUMNS.join(",")),
   sort: optionalText,
+  description: optionalText,
+});
+
+export const dashboardWriteSchema = z.object({
+  projectId: z.uuid(),
+  name: z.string().trim().min(1).max(80),
+  visibility: z.enum(SAVED_VIEW_VISIBILITIES).optional().default("PRIVATE"),
+  widgets: z.string().trim().min(1, "Select at least one widget."),
+});
+
+export const dashboardDeleteSchema = z.object({
+  dashboardId: z.uuid(),
+  projectId: z.uuid(),
 });
 
 export const deleteSavedViewSchema = z.object({

@@ -153,6 +153,22 @@ async function executeAction(input: {
     }
     return { skipped: true, reason: "Email provider adapter is defined but not connected." };
   }
+  if (
+    input.key === "issue.assign" ||
+    input.key === "issue.status" ||
+    input.key === "issue.priority" ||
+    input.key === "issue.label" ||
+    input.key === "issue.comment" ||
+    input.key === "issue.subtask"
+  ) {
+    const { executeProjectWorkflowAction } = await import("@/services/automation/project-actions");
+    return executeProjectWorkflowAction({
+      key: input.key,
+      params: input.params,
+      payload: input.payload,
+      actorUserId: input.actorUserId,
+    });
+  }
   if (input.key === "webhook.trigger") {
     const endpoints = await db
       .select()
@@ -295,6 +311,10 @@ export async function dispatchWorkflowTrigger(input: {
     if (!input.dryRun && workflow.status !== "ACTIVE" && !input.workflowId) {
       continue;
     }
+    if (workflow.projectId && (input.payload?.projectId ?? "") !== workflow.projectId) {
+      results.push({ workflowId: workflow.id, status: "SKIPPED" });
+      continue;
+    }
     const [version] = await db
       .select()
       .from(workflowVersions)
@@ -309,7 +329,7 @@ export async function dispatchWorkflowTrigger(input: {
       continue;
     }
     const definition = parseWorkflowDefinition(version.definition);
-    const payload = {
+    const payload: WorkflowPayload = {
       trigger: input.trigger,
       entityType: input.entityType,
       entityId: input.entityId,
@@ -319,9 +339,10 @@ export async function dispatchWorkflowTrigger(input: {
       results.push({ workflowId: workflow.id, status: "SKIPPED" });
       continue;
     }
+    const eventKey = payload.eventKey || String(workflow.currentVersion);
     const idempotencyKey = input.dryRun
       ? `${workflow.id}:dry:${input.trigger}:${input.entityId}:${Date.now()}`
-      : `${workflow.id}:${input.trigger}:${input.entityType}:${input.entityId}:${workflow.currentVersion}`;
+      : `${workflow.id}:${input.trigger}:${input.entityType}:${input.entityId}:${eventKey}`;
     const inserted = await db
       .insert(workflowRuns)
       .values({
@@ -449,4 +470,30 @@ export async function safeDispatchWorkflowTrigger(
   } catch {
     // Domain actions must succeed even if a workflow run fails.
   }
+}
+
+export async function dispatchProjectWorkflow(input: {
+  trigger: string;
+  projectId: string;
+  entityType: string;
+  entityId: string;
+  actorUserId?: string | null;
+  payload?: WorkflowPayload;
+}) {
+  if (input.payload?.fromAutomation === "true") {
+    return;
+  }
+  await safeDispatchWorkflowTrigger({
+    trigger: input.trigger,
+    entityType: input.entityType,
+    entityId: input.entityId,
+    actorUserId: input.actorUserId,
+    payload: {
+      projectId: input.projectId,
+      issueId: input.entityType === "issue" ? input.entityId : input.payload?.issueId ?? "",
+      userId: input.actorUserId ?? "",
+      eventKey: `${input.trigger}:${input.entityId}:${Date.now()}`,
+      ...(input.payload ?? {}),
+    },
+  });
 }

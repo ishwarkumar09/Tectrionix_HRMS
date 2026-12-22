@@ -6,7 +6,11 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { KpiCard } from "@/components/ui/kpi-card";
 import { PageHeader } from "@/components/ui/page-header";
 import { PageSkeleton } from "@/components/ui/skeleton";
+import { listAnalyticsIssues } from "@/db/queries/project-analytics";
 import { getProjectById, getProjectMembership } from "@/db/queries/projects";
+import { getLocalWorkDate } from "@/lib/attendance-dates";
+import { getOrganizationTimezone } from "@/lib/organization";
+import { average, countBy, cycleTimeDays, isOverdueIssue } from "@/lib/project-analytics";
 import {
   getActiveSprint,
   listCompletedSprints,
@@ -54,11 +58,26 @@ async function ReportsContent({ params }: { params: Promise<{ id: string }> }) {
     );
   }
 
-  const [activeSprint, completedSprints, allIssues] = await Promise.all([
+  const timezone = await getOrganizationTimezone();
+  const today = getLocalWorkDate(new Date(), timezone);
+  const [activeSprint, completedSprints, allIssues, analyticsIssues] = await Promise.all([
     getActiveSprint(project.id),
     listCompletedSprints(project.id),
     listProjectPlanningIssues(project.id),
+    listAnalyticsIssues(project.id),
   ]);
+  const statusDistribution = countBy(analyticsIssues, (issue) => issue.statusName);
+  const priorityDistribution = countBy(analyticsIssues, (issue) => issue.priority);
+  const typeDistribution = countBy(analyticsIssues, (issue) => issue.type);
+  const overdueIssues = analyticsIssues.filter((issue) =>
+    isOverdueIssue({ dueDate: issue.dueDate, statusCategory: issue.statusCategory, today }),
+  );
+  const doneIssues = analyticsIssues.filter((issue) => issue.statusCategory === "DONE");
+  const cycleTimes = doneIssues.map((issue) => cycleTimeDays(issue.createdAt, issue.updatedAt));
+  const aging = analyticsIssues
+    .filter((issue) => issue.statusCategory !== "DONE")
+    .map((issue) => cycleTimeDays(issue.updatedAt, new Date()));
+  const wip = analyticsIssues.filter((issue) => issue.statusCategory === "IN_PROGRESS").length;
   const activeIssues = activeSprint ? await listSprintIssues(activeSprint.id) : [];
   const commitment = activeSprint ? await listSprintCommitment(activeSprint.id) : [];
   const scopeChanges = activeSprint ? await listSprintScopeChanges(activeSprint.id) : [];
@@ -192,6 +211,73 @@ async function ReportsContent({ params }: { params: Promise<{ id: string }> }) {
           Completed issues {split.completed.length} · Incomplete issues {split.unfinished.length}
         </p>
       </article>
+
+      <div className="grid gap-4 md:grid-cols-2">
+        <article className="rounded-2xl border border-border bg-card p-5">
+          <h2 className="text-sm font-medium">Status distribution</h2>
+          <p className="mt-1 text-sm text-muted-foreground">Issue counts by current workflow status.</p>
+          <ul className="mt-3 space-y-1 text-sm">
+            {statusDistribution.map((row) => (
+              <li key={row.label}>
+                {row.label}: {row.count}
+              </li>
+            ))}
+          </ul>
+        </article>
+        <article className="rounded-2xl border border-border bg-card p-5">
+          <h2 className="text-sm font-medium">Priority distribution</h2>
+          <ul className="mt-3 space-y-1 text-sm">
+            {priorityDistribution.map((row) => (
+              <li key={row.label}>
+                {row.label}: {row.count}
+              </li>
+            ))}
+          </ul>
+        </article>
+      </div>
+
+      <article className="rounded-2xl border border-border bg-card p-5">
+        <h2 className="text-sm font-medium">Work item types</h2>
+        <ul className="mt-3 space-y-1 text-sm">
+          {typeDistribution.map((row) => (
+            <li key={row.label}>
+              {row.label}: {row.count}
+            </li>
+          ))}
+        </ul>
+      </article>
+
+      <article className="rounded-2xl border border-border bg-card p-5">
+        <h2 className="text-sm font-medium">Overdue work</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Open issues whose due date is before today. Counts are not a productivity score.
+        </p>
+        {overdueIssues.length === 0 ? (
+          <p className="mt-3 text-sm text-muted-foreground">No overdue issues.</p>
+        ) : (
+          <ul className="mt-3 space-y-1 text-sm">
+            {overdueIssues.map((issue) => (
+              <li key={issue.id}>
+                {issue.issueKey} · {issue.title} · due {issue.dueDate}
+              </li>
+            ))}
+          </ul>
+        )}
+      </article>
+
+      <div className="grid gap-4 md:grid-cols-3">
+        <KpiCard
+          label="Average cycle time"
+          value={`${average(cycleTimes)} days`}
+          description="Done issues: days from created date to last update. This is an approximation until status history snapshots exist."
+        />
+        <KpiCard
+          label="Average aging"
+          value={`${average(aging)} days`}
+          description="Open issues: days since last update."
+        />
+        <KpiCard label="Work in progress" value={wip} description="Issues currently in the In progress category." />
+      </div>
 
       <article className="rounded-2xl border border-border bg-card p-5">
         <h2 className="text-sm font-medium">Completed sprint history</h2>

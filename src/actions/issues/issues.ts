@@ -248,6 +248,21 @@ export async function createIssueAction(
       title: parsed.data.title,
       assigneeId: parsed.data.assigneeId ?? null,
     });
+    const { dispatchProjectWorkflow } = await import("@/services/automation/engine");
+    await dispatchProjectWorkflow({
+      trigger: "issue.created",
+      projectId: project.id,
+      entityType: "issue",
+      entityId: created.issue.id,
+      actorUserId: actor.id,
+      payload: {
+        issueKey: created.issue.issueKey,
+        type: parsed.data.type,
+        priority: parsed.data.priority,
+        status: status.name,
+        assigneeId: parsed.data.assigneeId ?? "",
+      },
+    });
     revalidateIssue(project.id);
     return ok(created.issue);
   } catch (error) {
@@ -474,6 +489,50 @@ export async function updateIssueAction(
       toStatusId: parsed.data.statusId,
       toStatusName: status.name,
     });
+    const { dispatchProjectWorkflow } = await import("@/services/automation/engine");
+    await dispatchProjectWorkflow({
+      trigger: "issue.updated",
+      projectId: issue.projectId,
+      entityType: "issue",
+      entityId: issue.id,
+      actorUserId: actor.id,
+      payload: {
+        issueKey: issue.issueKey,
+        status: status.name,
+        priority: parsed.data.priority,
+        assigneeId: parsed.data.assigneeId ?? "",
+      },
+    });
+    if (parsed.data.statusId !== issue.statusId) {
+      await dispatchProjectWorkflow({
+        trigger: "issue.status_changed",
+        projectId: issue.projectId,
+        entityType: "issue",
+        entityId: issue.id,
+        actorUserId: actor.id,
+        payload: { issueKey: issue.issueKey, status: status.name },
+      });
+    }
+    if ((parsed.data.assigneeId ?? null) !== issue.assigneeId) {
+      await dispatchProjectWorkflow({
+        trigger: "issue.assigned",
+        projectId: issue.projectId,
+        entityType: "issue",
+        entityId: issue.id,
+        actorUserId: actor.id,
+        payload: { issueKey: issue.issueKey, assigneeId: parsed.data.assigneeId ?? "" },
+      });
+    }
+    if (parsed.data.priority !== issue.priority) {
+      await dispatchProjectWorkflow({
+        trigger: "issue.priority_changed",
+        projectId: issue.projectId,
+        entityType: "issue",
+        entityId: issue.id,
+        actorUserId: actor.id,
+        payload: { issueKey: issue.issueKey, priority: parsed.data.priority },
+      });
+    }
     revalidateIssue(issue.projectId);
     return ok({ id: issue.id });
   } catch (error) {
@@ -683,6 +742,15 @@ export async function setIssueStatusAction(input: {
       toStatusId: status.id,
       toStatusName: status.name,
     });
+    const { dispatchProjectWorkflow } = await import("@/services/automation/engine");
+    await dispatchProjectWorkflow({
+      trigger: "issue.status_changed",
+      projectId: issue.projectId,
+      entityType: "issue",
+      entityId: issue.id,
+      actorUserId: actor.id,
+      payload: { issueKey: issue.issueKey, status: status.name },
+    });
     revalidateIssue(issue.projectId);
     return ok({ id: issue.id });
   } catch (error) {
@@ -730,6 +798,15 @@ export async function setIssueAssigneeAction(input: {
       issueKey: issue.issueKey,
       title: issue.title,
       assigneeId: nextAssigneeId,
+    });
+    const { dispatchProjectWorkflow } = await import("@/services/automation/engine");
+    await dispatchProjectWorkflow({
+      trigger: "issue.assigned",
+      projectId: issue.projectId,
+      entityType: "issue",
+      entityId: issue.id,
+      actorUserId: actor.id,
+      payload: { issueKey: issue.issueKey, assigneeId: nextAssigneeId ?? "" },
     });
     revalidateIssue(issue.projectId);
     return ok({ id: issue.id });
@@ -849,6 +926,15 @@ export async function addIssueCommentAction(
       issueKey: issue.issueKey,
       body: parsed.data.body,
       skipUserIds: [issue.assigneeId, issue.reporterId].filter((id): id is string => Boolean(id)),
+    });
+    const { dispatchProjectWorkflow } = await import("@/services/automation/engine");
+    await dispatchProjectWorkflow({
+      trigger: "comment.added",
+      projectId: issue.projectId,
+      entityType: "issue",
+      entityId: issue.id,
+      actorUserId: actor.id,
+      payload: { issueKey: issue.issueKey, commentId: created.id },
     });
     revalidateIssue(issue.projectId);
     return ok({ id: created.id });

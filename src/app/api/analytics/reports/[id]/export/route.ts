@@ -39,7 +39,10 @@ export async function GET(
   const allowed = REPORT_SOURCE_FIELDS[report.source as keyof typeof REPORT_SOURCE_FIELDS] ?? fields;
   const selected = fields.filter((field) => allowed.includes(field));
   const rows = applyReportFilters(
-    await loadReportRows(report.source, visible ? [...visible] : null),
+    await loadReportRows(report.source, visible ? [...visible] : null, {
+      userId: user.id,
+      isAdmin: user.roles.includes("SUPER_ADMIN") || user.roles.includes("ADMIN"),
+    }),
     (report.filters ?? {}) as { field?: string; value?: string },
     report.sortBy,
     report.sortDir,

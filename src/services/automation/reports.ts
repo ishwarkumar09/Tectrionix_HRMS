@@ -14,6 +14,7 @@ export async function runSavedReport(input: {
   format: string;
   scheduledReportId?: string | null;
   employeeIds: string[] | null;
+  viewer?: { userId: string; isAdmin: boolean } | null;
 }) {
   const report = await getSavedReport(input.savedReportId);
   if (!report) {
@@ -24,7 +25,10 @@ export async function runSavedReport(input: {
   const selected = fields.filter((field) => allowed.includes(field));
   const filters = (report.filters ?? {}) as { field?: string; value?: string };
   const rows = applyReportFilters(
-    await loadReportRows(report.source, input.employeeIds),
+    await loadReportRows(report.source, input.employeeIds, input.viewer ?? {
+      userId: report.ownerUserId,
+      isAdmin: false,
+    }),
     filters,
     report.sortBy,
     report.sortDir,

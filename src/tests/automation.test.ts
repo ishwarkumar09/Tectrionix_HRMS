@@ -5,10 +5,21 @@ import {
   assistantProviderStatus,
   emailChannelStatus,
   isRegisteredAction,
+  isProjectReportSource,
   matchesConditions,
   nextScheduleAt,
   parseWorkflowDefinition,
+  PROJECT_WORKFLOW_TRIGGERS,
+  REPORT_SOURCE_FIELDS,
 } from "@/lib/automation-constants";
+import {
+  average,
+  countBy,
+  cycleTimeDays,
+  isOverdueIssue,
+  parseDashboardWidgets,
+} from "@/lib/project-analytics";
+import { canManageAutomation } from "@/lib/project-access";
 import { notificationCategory, notificationHref } from "@/lib/notification-links";
 import { exportReportFile, toSpreadsheetMl } from "@/lib/report-export";
 
@@ -16,6 +27,10 @@ describe("phase 7 automation and analytics", () => {
   it("accepts only registered workflow actions and evaluates conditions", () => {
     expect(isRegisteredAction("notify.send")).toBe(true);
     expect(isRegisteredAction("eval.user_code")).toBe(false);
+    expect(isRegisteredAction("issue.assign")).toBe(true);
+    expect(PROJECT_WORKFLOW_TRIGGERS.some((item) => item.key === "issue.created")).toBe(true);
+    expect(isProjectReportSource("project_issues")).toBe(true);
+    expect(REPORT_SOURCE_FIELDS.project_issues).toContain("issueKey");
     const definition = parseWorkflowDefinition({
       conditions: [{ field: "status", op: "eq", value: "PENDING" }],
       actions: [
@@ -71,5 +86,28 @@ describe("phase 7 automation and analytics", () => {
         entityId: "apr-1",
       }),
     ).toBe("/automation/approvals");
+  });
+
+  it("computes live analytics without treating hours as story points", () => {
+    expect(countBy([{ status: "Done" }, { status: "Done" }, { status: "To Do" }], (row) => row.status)).toEqual([
+      { label: "Done", count: 2 },
+      { label: "To Do", count: 1 },
+    ]);
+    expect(isOverdueIssue({ dueDate: "2026-12-01", statusCategory: "TODO", today: "2026-12-22" })).toBe(true);
+    expect(isOverdueIssue({ dueDate: "2026-12-01", statusCategory: "DONE", today: "2026-12-22" })).toBe(false);
+    expect(cycleTimeDays(new Date("2026-12-01T00:00:00Z"), new Date("2026-12-04T00:00:00Z"))).toBe(3);
+    expect(average([2, 4])).toBe(3);
+    expect(parseDashboardWidgets(["sprint_progress", "eval"])).toEqual(["sprint_progress"]);
+  });
+
+  it("lets project managers manage project automation and keeps viewers read-only", () => {
+    const manager = {
+      id: "mgr",
+      permissions: ROLE_PERMISSIONS.EMPLOYEE,
+      roles: ["EMPLOYEE"],
+    };
+    expect(canManageAutomation(manager, "PROJECT_MANAGER")).toBe(true);
+    expect(canManageAutomation(manager, "VIEWER")).toBe(false);
+    expect(canManageAutomation(manager, null)).toBe(false);
   });
 });

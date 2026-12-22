@@ -14,6 +14,15 @@ export const REPORT_SOURCES = [
   "attendance_records",
   "helpdesk_tickets",
   "course_enrollments",
+  "project_issues",
+  "project_sprints",
+  "project_time_entries",
+] as const;
+
+export const PROJECT_REPORT_SOURCES = [
+  "project_issues",
+  "project_sprints",
+  "project_time_entries",
 ] as const;
 export const REPORT_FORMATS = ["CSV", "XLS", "PDF"] as const;
 export const SCHEDULE_CADENCES = ["DAILY", "WEEKLY", "MONTHLY"] as const;
@@ -44,6 +53,19 @@ export const WORKFLOW_TRIGGERS = [
   { key: "anniversary.approaching", label: "Work anniversary approaching" },
   { key: "resignation.submitted", label: "Resignation submitted" },
   { key: "manual.test", label: "Manual test" },
+  { key: "project.created", label: "Project created" },
+  { key: "project.status_changed", label: "Project status changed" },
+  { key: "issue.created", label: "Issue created" },
+  { key: "issue.updated", label: "Issue updated" },
+  { key: "issue.assigned", label: "Issue assigned" },
+  { key: "issue.status_changed", label: "Issue status changed" },
+  { key: "issue.priority_changed", label: "Issue priority changed" },
+  { key: "comment.added", label: "Comment added" },
+  { key: "sprint.created", label: "Sprint created" },
+  { key: "sprint.started", label: "Sprint started" },
+  { key: "sprint.completed", label: "Sprint completed" },
+  { key: "meeting.scheduled", label: "Meeting scheduled" },
+  { key: "work.logged", label: "Work logged" },
 ] as const;
 
 export const WORKFLOW_ACTIONS = [
@@ -52,7 +74,30 @@ export const WORKFLOW_ACTIONS = [
   { key: "approval.assign", label: "Assign approver" },
   { key: "webhook.trigger", label: "Trigger webhook" },
   { key: "email.send", label: "Send email" },
+  { key: "issue.assign", label: "Assign issue" },
+  { key: "issue.status", label: "Change issue status" },
+  { key: "issue.priority", label: "Change issue priority" },
+  { key: "issue.label", label: "Add issue label" },
+  { key: "issue.comment", label: "Add issue comment" },
+  { key: "issue.subtask", label: "Create subtask" },
 ] as const;
+
+export const PROJECT_WORKFLOW_TRIGGERS = WORKFLOW_TRIGGERS.filter((item) =>
+  [
+    "issue.created",
+    "issue.updated",
+    "issue.assigned",
+    "issue.status_changed",
+    "issue.priority_changed",
+    "comment.added",
+    "sprint.created",
+    "sprint.started",
+    "sprint.completed",
+    "meeting.scheduled",
+    "work.logged",
+    "manual.test",
+  ].includes(item.key),
+);
 
 export const REPORT_SOURCE_FIELDS: Record<(typeof REPORT_SOURCES)[number], string[]> = {
   employees: ["employeeCode", "firstName", "lastName", "department", "status", "joiningDate"],
@@ -60,7 +105,41 @@ export const REPORT_SOURCE_FIELDS: Record<(typeof REPORT_SOURCES)[number], strin
   attendance_records: ["employee", "workDate", "status", "workedMinutes"],
   helpdesk_tickets: ["ticketNumber", "subject", "status", "priority", "employee"],
   course_enrollments: ["employee", "course", "progress", "status"],
+  project_issues: [
+    "projectKey",
+    "issueKey",
+    "title",
+    "type",
+    "priority",
+    "status",
+    "assignee",
+    "sprint",
+    "storyPoints",
+    "dueDate",
+  ],
+  project_sprints: [
+    "projectKey",
+    "name",
+    "status",
+    "startDate",
+    "endDate",
+    "committedPoints",
+    "completedPoints",
+  ],
+  project_time_entries: [
+    "projectKey",
+    "issueKey",
+    "employee",
+    "workDate",
+    "minutes",
+    "billable",
+    "status",
+  ],
 };
+
+export function isProjectReportSource(source: string) {
+  return (PROJECT_REPORT_SOURCES as readonly string[]).includes(source);
+}
 
 export const DEFAULT_INTEGRATIONS = [
   { provider: "email", name: "Email" },

@@ -488,7 +488,11 @@ export async function loadExecutiveMetrics(input: {
   };
 }
 
-export async function loadReportRows(source: string, employeeIds: string[] | null) {
+export async function loadReportRows(
+  source: string,
+  employeeIds: string[] | null,
+  viewer?: { userId: string; isAdmin: boolean } | null,
+) {
   if (source === "employees") {
     const rows = await db
       .select({
@@ -584,6 +588,51 @@ export async function loadReportRows(source: string, employeeIds: string[] | nul
         priority: row.priority,
         employee: employeeDisplayName(row),
       }));
+  }
+  if (source === "project_issues" || source === "project_sprints" || source === "project_time_entries") {
+    if (!viewer) {
+      return [];
+    }
+    const { listAccessibleProjectIds, listReportIssues, listReportSprints, listReportTimeEntries } =
+      await import("@/db/queries/project-analytics");
+    const projectIds = await listAccessibleProjectIds(viewer.userId, viewer.isAdmin);
+    if (source === "project_issues") {
+      const rows = await listReportIssues(projectIds);
+      return rows.map((row) => ({
+        projectKey: row.projectKey,
+        issueKey: row.issueKey,
+        title: row.title,
+        type: row.type,
+        priority: row.priority,
+        status: row.status,
+        assignee: row.assignee ?? "",
+        sprint: row.sprint ?? "",
+        storyPoints: row.storyPoints == null ? "" : String(row.storyPoints),
+        dueDate: row.dueDate ?? "",
+      }));
+    }
+    if (source === "project_sprints") {
+      const rows = await listReportSprints(projectIds);
+      return rows.map((row) => ({
+        projectKey: row.projectKey,
+        name: row.name,
+        status: row.status,
+        startDate: row.startDate ?? "",
+        endDate: row.endDate ?? "",
+        committedPoints: row.committedPoints == null ? "" : String(row.committedPoints),
+        completedPoints: row.completedPoints == null ? "" : String(row.completedPoints),
+      }));
+    }
+    const rows = await listReportTimeEntries(projectIds);
+    return rows.map((row) => ({
+      projectKey: row.projectKey,
+      issueKey: row.issueKey,
+      employee: `${row.firstName} ${row.lastName}`.trim(),
+      workDate: row.startedAt.toISOString().slice(0, 10),
+      minutes: row.minutes == null ? "" : String(row.minutes),
+      billable: row.billable ? "Yes" : "No",
+      status: row.status,
+    }));
   }
   const rows = await db
     .select({

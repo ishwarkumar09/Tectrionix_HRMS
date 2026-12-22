@@ -234,6 +234,15 @@ export async function createMeetingAction(
       entityType: "meeting",
       entityId: meeting.id,
     });
+    const { dispatchProjectWorkflow } = await import("@/services/automation/engine");
+    await dispatchProjectWorkflow({
+      trigger: "meeting.scheduled",
+      projectId: project.id,
+      entityType: "meeting",
+      entityId: meeting.id,
+      actorUserId: actor.id,
+      payload: { title: parsed.data.title, meetingType: parsed.data.meetingType },
+    });
     revalidateMeetings(project.id, meeting.id);
     return ok({ id: meeting.id, syncWarning });
   } catch (error) {

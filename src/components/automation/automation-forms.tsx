@@ -62,7 +62,15 @@ function useActionForm(
   return { pending, error, onSubmit };
 }
 
-export function WorkflowCreateForm() {
+export function WorkflowCreateForm({
+  projectId,
+  triggers = WORKFLOW_TRIGGERS,
+  defaultTrigger = "leave.submitted",
+}: {
+  projectId?: string;
+  triggers?: ReadonlyArray<{ key: string; label: string }>;
+  defaultTrigger?: string;
+}) {
   const [open, setOpen] = useState(false);
   const { pending, error, onSubmit } = useActionForm(createWorkflowAction, () => setOpen(false));
   return (
@@ -72,6 +80,7 @@ export function WorkflowCreateForm() {
       </Button>
       <Dialog open={open} title="Create workflow" description="Actions run only from the validated registry. User-supplied code is never executed." onClose={() => setOpen(false)}>
         <form onSubmit={onSubmit} className="space-y-3">
+          {projectId ? <input type="hidden" name="projectId" value={projectId} /> : null}
           <Field label="Name" htmlFor="workflow-name" required>
             <Input id="workflow-name" name="name" required />
           </Field>
@@ -79,8 +88,8 @@ export function WorkflowCreateForm() {
             <Textarea id="workflow-description" name="description" />
           </Field>
           <Field label="Trigger" htmlFor="workflow-trigger" required>
-            <Select id="workflow-trigger" name="trigger" required defaultValue="leave.submitted">
-              {WORKFLOW_TRIGGERS.map((item) => (
+            <Select id="workflow-trigger" name="trigger" required defaultValue={defaultTrigger}>
+              {triggers.map((item) => (
                 <option key={item.key} value={item.key}>
                   {item.label}
                 </option>
@@ -113,6 +122,13 @@ export function WorkflowCreateForm() {
           </Field>
           <Field label="Action message" htmlFor="action-message" required>
             <Textarea id="action-message" name="actionMessage" required />
+          </Field>
+          <Field
+            label="Action value"
+            htmlFor="action-param"
+            hint="Used by project actions: assignee user id, status name, priority, label, or subtask title."
+          >
+            <Input id="action-param" name="actionParam" />
           </Field>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Approval levels" htmlFor="approval-levels">

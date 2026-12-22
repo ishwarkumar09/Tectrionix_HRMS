@@ -180,6 +180,29 @@ export type WorkViewType = (typeof WORK_VIEW_TYPES)[number];
 export const SAVED_VIEW_VISIBILITIES = ["PRIVATE", "SHARED"] as const;
 export type SavedViewVisibility = (typeof SAVED_VIEW_VISIBILITIES)[number];
 
+export const DASHBOARD_WIDGETS = [
+  "project_summary",
+  "sprint_progress",
+  "workload",
+  "overdue",
+  "releases",
+  "milestones",
+  "risks",
+  "meetings",
+  "time_tracking",
+  "activity",
+] as const;
+export type DashboardWidget = (typeof DASHBOARD_WIDGETS)[number];
+
+export const DEFAULT_DASHBOARD_WIDGETS: DashboardWidget[] = [
+  "project_summary",
+  "sprint_progress",
+  "overdue",
+  "workload",
+  "releases",
+  "risks",
+];
+
 export const TIMELINE_SCALES = ["day", "week", "month", "quarter", "year"] as const;
 export type TimelineScale = (typeof TIMELINE_SCALES)[number];
 

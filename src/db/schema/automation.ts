@@ -11,6 +11,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { user } from "./auth";
 import { employees } from "./hrms";
+import { projects } from "./projects";
 
 export const workflows = pgTable(
   "workflows",
@@ -19,6 +20,7 @@ export const workflows = pgTable(
     name: text("name").notNull(),
     description: text("description"),
     trigger: text("trigger").notNull(),
+    projectId: uuid("project_id").references(() => projects.id, { onDelete: "cascade" }),
     status: text("status").default("DRAFT").notNull(),
     currentVersion: integer("current_version").default(1).notNull(),
     createdByUserId: uuid("created_by_user_id").references(() => user.id, {
@@ -34,6 +36,7 @@ export const workflows = pgTable(
   (table) => [
     uniqueIndex("workflows_name_uidx").on(table.name),
     index("workflows_trigger_status_idx").on(table.trigger, table.status),
+    index("workflows_project_idx").on(table.projectId),
   ],
 );
 

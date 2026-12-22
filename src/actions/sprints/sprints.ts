@@ -182,6 +182,15 @@ export async function createSprintAction(
       entityId: created.id,
       afterData: parsed.data,
     });
+    const { dispatchProjectWorkflow } = await import("@/services/automation/engine");
+    await dispatchProjectWorkflow({
+      trigger: "sprint.created",
+      projectId: project.id,
+      entityType: "sprint",
+      entityId: created.id,
+      actorUserId: actor.id,
+      payload: { sprintName: parsed.data.name },
+    });
     revalidateSprints(project.id);
     return ok(created);
   } catch (error) {
@@ -592,6 +601,15 @@ export async function startSprintAction(
       sprintName: sprint.name,
       type: "sprint.started",
     });
+    const { dispatchProjectWorkflow } = await import("@/services/automation/engine");
+    await dispatchProjectWorkflow({
+      trigger: "sprint.started",
+      projectId: project.id,
+      entityType: "sprint",
+      entityId: sprint.id,
+      actorUserId: actor.id,
+      payload: { sprintName: sprint.name },
+    });
     revalidateSprints(project.id);
     return ok({ id: sprint.id });
   } catch (error) {
@@ -737,6 +755,15 @@ export async function completeSprintAction(
       sprintId: sprint.id,
       sprintName: sprint.name,
       type: "sprint.completed",
+    });
+    const { dispatchProjectWorkflow } = await import("@/services/automation/engine");
+    await dispatchProjectWorkflow({
+      trigger: "sprint.completed",
+      projectId: project.id,
+      entityType: "sprint",
+      entityId: sprint.id,
+      actorUserId: actor.id,
+      payload: { sprintName: sprint.name },
     });
     revalidateSprints(project.id);
     return ok({ id: sprint.id, moved });

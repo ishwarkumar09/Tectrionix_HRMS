@@ -20,6 +20,7 @@ import {
 function revalidateViews(projectId: string) {
   revalidatePath(`/projects/${projectId}`);
   revalidatePath(`/projects/${projectId}/views`);
+  revalidatePath(`/projects/${projectId}/filters`);
   revalidatePath("/projects/roadmap");
 }
 
@@ -34,6 +35,7 @@ export async function saveWorkViewAction(formData: FormData): Promise<ActionResu
       queryConfig: formData.get("queryConfig") ?? "{}",
       columns: formData.get("columns") ?? LIST_VIEW_COLUMNS.join(","),
       sort: formData.get("sort") ?? "",
+      description: formData.get("description") ?? "",
     });
     if (!parsed.success) {
       return fail(parsed.error.issues[0]?.message ?? "Invalid saved view.");
@@ -62,6 +64,7 @@ export async function saveWorkViewAction(formData: FormData): Promise<ActionResu
         projectId: parsed.data.projectId,
         ownerId: user.id,
         name: parsed.data.name,
+        description: parsed.data.description,
         viewType: parsed.data.viewType,
         visibility: parsed.data.visibility,
         queryConfig,

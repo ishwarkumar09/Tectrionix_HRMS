@@ -25,6 +25,13 @@ export const workflowWriteSchema = z.object({
   conditionValue: optionalText,
   actionKey: z.enum(WORKFLOW_ACTIONS.map((item) => item.key) as [string, ...string[]]),
   actionMessage: z.string().trim().min(2, "Enter an action message."),
+  actionParam: optionalText,
+  projectId: z
+    .string()
+    .uuid()
+    .optional()
+    .or(z.literal(""))
+    .transform((value) => (value ? value : null)),
   approvalLevels: z.coerce.number().int().min(0).max(5).default(0),
   delayHours: z.coerce.number().int().min(0).max(168).default(0),
 });

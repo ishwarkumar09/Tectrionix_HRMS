@@ -24,6 +24,9 @@ export function ProjectSectionNav({
     | "delivery"
     | "qa"
     | "capacity"
+    | "automation"
+    | "dashboard"
+    | "filters"
     | "standup";
 }) {
   return (
@@ -40,6 +43,9 @@ export function ProjectSectionNav({
           { id: "views", href: `/projects/${projectId}/views`, label: "Views" },
           { id: "planning", href: `/projects/${projectId}/planning`, label: "Planning" },
           { id: "reports", href: `/projects/${projectId}/reports`, label: "Reports" },
+          { id: "dashboard", href: `/projects/${projectId}/dashboard`, label: "Dashboard" },
+          { id: "filters", href: `/projects/${projectId}/filters`, label: "Filters" },
+          { id: "automation", href: `/projects/${projectId}/automation`, label: "Automation" },
           { id: "meetings", href: `/projects/${projectId}/meetings`, label: "Meetings" },
           { id: "releases", href: `/projects/${projectId}/releases`, label: "Releases" },
           { id: "delivery", href: `/projects/${projectId}/delivery`, label: "Delivery" },

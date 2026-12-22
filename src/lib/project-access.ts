@@ -223,6 +223,19 @@ export function canWatchIssue(
   return canViewProject(user, membershipRole);
 }
 
+export function canManageAutomation(
+  user: AccessUser,
+  membershipRole: ProjectRole | null,
+) {
+  if (!canViewProject(user, membershipRole)) {
+    return false;
+  }
+  if (isProjectAdmin(user) || canManageProject(user, membershipRole)) {
+    return true;
+  }
+  return projectRoleHasCapability(membershipRole, "manageAutomation");
+}
+
 export function canManageMeetings(
   user: AccessUser,
   membershipRole: ProjectRole | null,

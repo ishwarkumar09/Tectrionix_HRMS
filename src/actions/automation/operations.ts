@@ -189,6 +189,10 @@ export async function runSavedReportNowAction(formData: FormData): Promise<Actio
       savedReportId,
       format,
       employeeIds: visible ? [...visible] : null,
+      viewer: {
+        userId: actor.id,
+        isAdmin: actor.roles.includes("SUPER_ADMIN") || actor.roles.includes("ADMIN"),
+      },
     });
     revalidatePath("/analytics/builder");
     revalidatePath("/analytics/scheduled");

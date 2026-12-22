@@ -183,6 +183,13 @@
       "when": 1797944203087,
       "tag": "0025_amused_jack_power",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797945119735,
+      "tag": "0026_parallel_havok",
+      "breakpoints": true
     }
   ]
 }

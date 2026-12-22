@@ -317,6 +317,7 @@ export const savedViews = pgTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
+    description: text("description"),
     viewType: text("view_type").notNull(),
     visibility: text("visibility").default("PRIVATE").notNull(),
     queryConfig: jsonb("query_config").$type<Record<string, string>>().notNull(),
@@ -551,4 +552,28 @@ export const announcementAcks = pgTable(
       .notNull(),
   },
   (table) => [primaryKey({ columns: [table.announcementId, table.userId] })],
+);
+
+export const projectDashboards = pgTable(
+  "project_dashboards",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    projectId: uuid("project_id").references(() => projects.id, { onDelete: "cascade" }),
+    ownerId: uuid("owner_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    visibility: text("visibility").default("PRIVATE").notNull(),
+    widgets: jsonb("widgets").$type<string[]>().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("project_dashboards_project_idx").on(table.projectId),
+    index("project_dashboards_owner_idx").on(table.ownerId),
+  ],
 );

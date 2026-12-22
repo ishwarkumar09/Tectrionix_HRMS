@@ -19,6 +19,7 @@ export const PROJECT_CAPABILITIES = [
   "manageLinks",
   "watch",
   "manageMeetings",
+  "manageAutomation",
 ] as const;
 
 export type ProjectCapability = (typeof PROJECT_CAPABILITIES)[number];
