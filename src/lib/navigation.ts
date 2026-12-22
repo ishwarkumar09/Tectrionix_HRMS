@@ -483,6 +483,21 @@ export const APP_NAVIGATION: NavItem[] = [
         anyOf: ["projects.read"],
       },
       {
+        href: "/messages",
+        label: "Messages",
+        anyOf: ["projects.read", "issues.read"],
+      },
+      {
+        href: "/calendars",
+        label: "Calendars",
+        anyOf: ["projects.read", "issues.read"],
+      },
+      {
+        href: "/projects/roadmap",
+        label: "Roadmap",
+        anyOf: ["projects.read", "issues.read"],
+      },
+      {
         href: "/time-tracking",
         label: "Time Tracking",
         anyOf: ["issues.read", "employees.read_self"],

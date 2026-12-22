@@ -222,3 +222,20 @@ export function canWatchIssue(
 ) {
   return canViewProject(user, membershipRole);
 }
+
+export function canManageMeetings(
+  user: AccessUser,
+  membershipRole: ProjectRole | null,
+) {
+  if (!canViewProject(user, membershipRole)) {
+    return false;
+  }
+  if (isProjectAdmin(user) || canManageProject(user, membershipRole)) {
+    return true;
+  }
+  return (
+    isProjectLeadRole(membershipRole) ||
+    isProjectContributorRole(membershipRole) ||
+    projectRoleHasCapability(membershipRole, "manageMeetings")
+  );
+}

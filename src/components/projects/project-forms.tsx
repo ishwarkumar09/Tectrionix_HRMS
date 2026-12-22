@@ -22,6 +22,7 @@ import { ConfirmButton } from "@/components/ui/confirm-button";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, FormError, FormSuccess, Input, Select, Textarea } from "@/components/ui/field";
 import {
+  CAPACITY_AGGREGATIONS,
   ESTIMATION_METHODS,
   PROJECT_METHODOLOGIES,
   PROJECT_PRIORITIES,
@@ -235,6 +236,8 @@ export function ProjectSettingsForm({
     plannedEffortMinutes: number | null;
     defaultSprintDays: number;
     estimationMethod: string;
+    capacityAggregation: string;
+    dailyHours: number;
   };
   users: UserOption[];
   departments?: IdOption[];
@@ -439,6 +442,33 @@ export function ProjectSettingsForm({
               </option>
             ))}
           </Select>
+        </Field>
+        <Field
+          label="Capacity aggregation"
+          htmlFor="settings-capacity-aggregation"
+          hint="Historical sprint totals stay unchanged. New capacity views use this setting. The default still sums parents and children."
+        >
+          <Select
+            id="settings-capacity-aggregation"
+            name="capacityAggregation"
+            defaultValue={project.capacityAggregation}
+          >
+            {CAPACITY_AGGREGATIONS.map((strategy) => (
+              <option key={strategy} value={strategy}>
+                {strategy.replaceAll("_", " ")}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Daily hours" htmlFor="settings-daily-hours">
+          <Input
+            id="settings-daily-hours"
+            name="dailyHours"
+            type="number"
+            min={1}
+            max={24}
+            defaultValue={project.dailyHours}
+          />
         </Field>
       </div>
       <div className="flex flex-wrap gap-2">

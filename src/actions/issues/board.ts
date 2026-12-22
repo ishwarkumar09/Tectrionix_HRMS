@@ -4,18 +4,23 @@ import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { issues } from "@/db/schema";
-import { listColumnIssues } from "@/db/queries/board";
+import { listColumnIssues, listProjectColumnIssues } from "@/db/queries/board";
 import {
   getIssueById,
+  getProjectById,
   getProjectMembership,
   getWorkflowStatusById,
   writeActivityLog,
 } from "@/db/queries/projects";
 import { getSprintById } from "@/db/queries/sprints";
+import { getLocalWorkDate } from "@/lib/attendance-dates";
+import { getOrganizationTimezone } from "@/lib/organization";
+import { writeDailySprintSnapshot } from "@/services/sprints/snapshots";
 import { fail, ok, type ActionResult } from "@/lib/action-result";
 import { writeAuditLog } from "@/lib/audit";
 import { requireAuth } from "@/lib/permissions";
 import { canMoveBoardIssue } from "@/lib/project-access";
+import { canUseKanbanBoard } from "@/lib/sprint-planning";
 import { notifyIssueStatusChanged } from "@/services/notifications/events";
 import { getProjectHierarchySnapshot } from "@/db/queries/issue-hierarchy";
 import {
@@ -59,13 +64,21 @@ export async function moveBoardIssueAction(input: {
     if (!issue) {
       return fail("Issue not found.");
     }
-    if (!issue.sprintId) {
-      return fail("Only active sprint issues can move on the board.");
+    const project = await getProjectById(issue.projectId);
+    if (!project || project.archivedAt) {
+      return fail("Project not found.");
     }
-
-    const sprint = await getSprintById(issue.sprintId);
-    if (!sprint || sprint.status !== "ACTIVE") {
-      return fail("The board only shows the active sprint.");
+    const kanbanBoard = canUseKanbanBoard(project.methodology);
+    let sprintId = issue.sprintId;
+    if (!kanbanBoard) {
+      if (!issue.sprintId) {
+        return fail("Only active sprint issues can move on the board.");
+      }
+      const sprint = await getSprintById(issue.sprintId);
+      if (!sprint || sprint.status !== "ACTIVE") {
+        return fail("The board only shows the active sprint.");
+      }
+      sprintId = sprint.id;
     }
 
     const membership = await getProjectMembership(issue.projectId, actor.id);
@@ -106,7 +119,11 @@ export async function moveBoardIssueAction(input: {
     }
 
     const column = sortByRank(
-      (await listColumnIssues(sprint.id, status.id)).filter((row) => row.id !== issue.id),
+      (
+        kanbanBoard
+          ? await listProjectColumnIssues(issue.projectId, status.id)
+          : await listColumnIssues(sprintId!, status.id)
+      ).filter((row) => row.id !== issue.id),
     );
 
     const previous = parsed.data.previousIssueId
@@ -146,7 +163,11 @@ export async function moveBoardIssueAction(input: {
                 ? { statusId: status.id, updatedAt: new Date() }
                 : { updatedAt: new Date() }),
             })
-            .where(and(eq(issues.id, id), eq(issues.sprintId, sprint.id)));
+            .where(
+              kanbanBoard
+                ? and(eq(issues.id, id), eq(issues.projectId, issue.projectId))
+                : and(eq(issues.id, id), eq(issues.sprintId, sprintId!)),
+            );
         }
         rankOrder = ranks[orderedIds.indexOf(issue.id)]!;
         return;
@@ -206,6 +227,17 @@ export async function moveBoardIssueAction(input: {
         action: "issue.completed_with_open_descendants",
         meta: { acknowledged: true },
       });
+    }
+    if (issue.sprintId) {
+      const sprint = await getSprintById(issue.sprintId);
+      if (sprint?.status === "ACTIVE") {
+        const timezone = await getOrganizationTimezone();
+        await writeDailySprintSnapshot({
+          sprintId: sprint.id,
+          snapshotDate: getLocalWorkDate(new Date(), timezone),
+          aggregation: project.capacityAggregation,
+        });
+      }
     }
     revalidateBoard(issue.projectId);
     return ok({ id: issue.id, rankOrder, statusId: status.id });

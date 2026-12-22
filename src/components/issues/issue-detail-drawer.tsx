@@ -4,7 +4,6 @@ import { FormEvent, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
-  addIssueCommentAction,
   deleteIssueAction,
   setIssueBlockedAction,
   updateIssueAction,
@@ -19,6 +18,8 @@ import { IssueCreateModal } from "@/components/issues/issue-create-modal";
 import { IssueProgressMeter } from "@/components/issues/issue-progress-meter";
 import { LinkIssueDialog } from "@/components/issues/link-issue-dialog";
 import { IssueWorkPanel } from "@/components/issues/issue-work-panel";
+import { IssueCommentThread } from "@/components/issues/issue-comment-thread";
+import { AttachmentUploadForm } from "@/components/collaboration/collaboration-forms";
 import { IssueTimerControls } from "@/components/time-tracking/issue-timer-controls";
 import { ManualTimeForm } from "@/components/time-tracking/manual-time-form";
 import { activityActionLabel } from "@/lib/activity-labels";
@@ -44,6 +45,9 @@ export function IssueDetailDrawer({
   childAccess,
   canCreate,
   comments,
+  currentUserId,
+  mentionMembers = [],
+  attachments = [],
   activity,
   canEdit,
   canAssign,
@@ -108,6 +112,7 @@ export function IssueDetailDrawer({
     issueKey: string;
     title: string;
     direction: string;
+    dependencyKind?: string;
   }>;
   collaborators?: Array<{ userId: string; name: string }>;
   memberOptions?: Array<{ id: string; label: string }>;
@@ -126,7 +131,21 @@ export function IssueDetailDrawer({
   }>;
   childAccess: Record<string, ChildAccess>;
   canCreate: boolean;
-  comments: Array<{ id: string; body: string; authorName: string; createdAt: Date }>;
+  comments: Array<{
+    id: string;
+    parentId?: string | null;
+    body: string;
+    authorId?: string;
+    authorName: string;
+    editedAt?: Date | string | null;
+    deletedAt?: Date | string | null;
+    createdAt: Date;
+    reactions?: Array<{ userId: string; emoji: string }>;
+    issueLinks?: Array<{ issueKey: string; issueId: string; projectId: string; visible: boolean }>;
+  }>;
+  currentUserId?: string;
+  mentionMembers?: Array<{ id: string; name: string; email: string }>;
+  attachments?: Array<{ id: string; fileName: string; byteSize: number }>;
   activity: Array<{ id: string; action: string; actorName: string | null; createdAt: Date | string }>;
   canEdit: boolean;
   canAssign: boolean;
@@ -191,23 +210,6 @@ export function IssueDetailDrawer({
   function onUpdate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     submitUpdate(new FormData(event.currentTarget));
-  }
-
-  function onComment(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const formData = new FormData(form);
-    formData.set("issueId", issue.id);
-    setError(null);
-    startTransition(async () => {
-      const result = await addIssueCommentAction(formData);
-      if (!result.success) {
-        setError(result.error);
-        return;
-      }
-      form.reset();
-      router.refresh();
-    });
   }
 
   function onBlock(event: FormEvent<HTMLFormElement>) {
@@ -531,26 +533,27 @@ export function IssueDetailDrawer({
           ) : null}
         </section>
         <section className="mt-6">
-          <h3 className="text-sm font-medium text-foreground">Comments</h3>
+          <h3 className="text-sm font-medium text-foreground">Attachments</h3>
           <ul className="mt-2 space-y-2 text-sm">
-            {comments.map((comment) => (
-              <li key={comment.id} className="rounded-xl border border-border p-3">
-                <p className="font-medium">{comment.authorName}</p>
-                <p className="whitespace-pre-wrap">{comment.body}</p>
+            {attachments.map((file) => (
+              <li key={file.id}>
+                <a className="underline" href={`/api/project-files/${file.id}`}>
+                  {file.fileName}
+                </a>
               </li>
             ))}
           </ul>
-          {canComment ? (
-            <form onSubmit={onComment} className="mt-3 space-y-3">
-              <Field label="Comment" htmlFor="issue-comment" required>
-                <Textarea id="issue-comment" name="body" required />
-              </Field>
-              <Button type="submit" variant="secondary" loading={pending}>
-                Comment
-              </Button>
-            </form>
-          ) : null}
+          <div className="mt-3">
+            <AttachmentUploadForm projectId={projectId} issueId={issue.id} />
+          </div>
         </section>
+        <IssueCommentThread
+          issueId={issue.id}
+          comments={comments}
+          canComment={canComment}
+          currentUserId={currentUserId ?? ""}
+          members={mentionMembers}
+        />
         <section className="mt-6">
           <h3 className="text-sm font-medium text-foreground">Activity</h3>
           <ul className="mt-2 space-y-2 text-sm">

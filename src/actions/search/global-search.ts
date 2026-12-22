@@ -8,6 +8,7 @@ import {
   employees,
   expenseClaims,
   issues,
+  meetings,
   payrollPeriods,
   projectMembers,
   projects,
@@ -17,6 +18,7 @@ import { getEmployeeByUserId, listManagerLinks } from "@/db/queries/employees";
 import { searchHiringRecords } from "@/db/queries/hiring";
 import { searchExperience } from "@/db/queries/experience";
 import { searchTalent } from "@/db/queries/talent";
+import { searchDeliveryRecords } from "@/db/queries/delivery";
 import {
   searchAttendanceRecords,
   searchJobOpenings,
@@ -40,6 +42,11 @@ export type GlobalSearchHit = {
     | "Designation"
     | "Project"
     | "Issue"
+    | "Meeting"
+    | "Release"
+    | "Milestone"
+    | "Risk"
+    | "Test case"
     | "Candidate"
     | "Requisition"
     | "Payroll"
@@ -422,6 +429,52 @@ export async function globalSearchAction(query: string): Promise<GlobalSearchHit
           type: "Issue" as const,
           label: `${row.issueKey} · ${row.title}`,
           href: `/projects/${row.projectId}?issue=${row.id}`,
+        })),
+      );
+
+      const meetingRows = await db
+        .select({
+          id: meetings.id,
+          projectId: meetings.projectId,
+          title: meetings.title,
+        })
+        .from(meetings)
+        .where(and(inArray(meetings.projectId, accessibleProjectIds), ilike(meetings.title, pattern)))
+        .limit(6);
+      hits.push(
+        ...meetingRows.map((row) => ({
+          id: row.id,
+          type: "Meeting" as const,
+          label: row.title,
+          href: `/projects/${row.projectId}/meetings/${row.id}`,
+        })),
+      );
+
+      const delivery = await searchDeliveryRecords(accessibleProjectIds, pattern);
+      hits.push(
+        ...delivery.releases.map((row) => ({
+          id: row.id,
+          type: "Release" as const,
+          label: `${row.version} · ${row.name}`,
+          href: `/projects/${row.projectId}/releases/${row.id}`,
+        })),
+        ...delivery.milestones.map((row) => ({
+          id: row.id,
+          type: "Milestone" as const,
+          label: row.name,
+          href: `/projects/${row.projectId}/delivery`,
+        })),
+        ...delivery.risks.map((row) => ({
+          id: row.id,
+          type: "Risk" as const,
+          label: row.title,
+          href: `/projects/${row.projectId}/delivery`,
+        })),
+        ...delivery.testCases.map((row) => ({
+          id: row.id,
+          type: "Test case" as const,
+          label: `${row.caseKey} · ${row.title}`,
+          href: `/projects/${row.projectId}/qa`,
         })),
       );
     }

@@ -35,6 +35,9 @@ describe("role-aware navigation", () => {
     expect(work?.children?.map((child) => child.label)).toEqual([
       "My Work",
       "Projects",
+      "Messages",
+      "Calendars",
+      "Roadmap",
       "Time Tracking",
       "Timesheets",
     ]);

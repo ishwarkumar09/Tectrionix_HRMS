@@ -65,6 +65,8 @@ function projectFormValues(formData: FormData) {
     plannedEffortMinutes: formData.get("plannedEffortMinutes") ?? "",
     defaultSprintDays: formData.get("defaultSprintDays") ?? "14",
     estimationMethod: formData.get("estimationMethod") || "STORY_POINTS",
+    capacityAggregation: formData.get("capacityAggregation") || "ALL_ISSUES",
+    dailyHours: formData.get("dailyHours") ?? "8",
     templateId: formData.get("templateId") ?? "",
   };
 }
@@ -142,6 +144,8 @@ export async function createProjectAction(
           plannedEffortMinutes: parsed.data.plannedEffortMinutes,
           defaultSprintDays: template?.defaultSprintDays ?? parsed.data.defaultSprintDays,
           estimationMethod: template?.estimationMethod ?? parsed.data.estimationMethod,
+          capacityAggregation: parsed.data.capacityAggregation,
+          dailyHours: parsed.data.dailyHours,
           templateId: template?.id ?? null,
         })
         .returning({ id: projects.id });
@@ -253,6 +257,8 @@ export async function updateProjectAction(
         plannedEffortMinutes: parsed.data.plannedEffortMinutes,
         defaultSprintDays: parsed.data.defaultSprintDays,
         estimationMethod: parsed.data.estimationMethod,
+        capacityAggregation: parsed.data.capacityAggregation,
+        dailyHours: parsed.data.dailyHours,
         archivedAt:
           parsed.data.status === "ARCHIVED" ? project.archivedAt ?? new Date() : null,
         updatedAt: new Date(),

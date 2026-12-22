@@ -4,6 +4,7 @@ import {
   employees,
   issues,
   leaveRequests,
+  meetings,
   notifications,
   permissions,
   projects,
@@ -29,6 +30,9 @@ export async function listNotificationsForUser(userId: string, limit = 20) {
   const sprintIds = rows
     .filter((row) => row.entityType === "sprint" && row.entityId)
     .map((row) => row.entityId!);
+  const meetingIds = rows
+    .filter((row) => row.entityType === "meeting" && row.entityId)
+    .map((row) => row.entityId!);
 
   const issueProjects =
     issueIds.length === 0
@@ -45,9 +49,18 @@ export async function listNotificationsForUser(userId: string, limit = 20) {
           .from(sprints)
           .where(inArray(sprints.id, sprintIds));
 
+  const meetingProjects =
+    meetingIds.length === 0
+      ? []
+      : await db
+          .select({ id: meetings.id, projectId: meetings.projectId })
+          .from(meetings)
+          .where(inArray(meetings.id, meetingIds));
+
   const projectByEntity = new Map<string, string>([
     ...issueProjects.map((row) => [row.id, row.projectId] as const),
     ...sprintProjects.map((row) => [row.id, row.projectId] as const),
+    ...meetingProjects.map((row) => [row.id, row.projectId] as const),
   ]);
 
   return rows.map((row) => ({

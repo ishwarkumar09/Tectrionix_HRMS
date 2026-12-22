@@ -1,9 +1,6 @@
 import { getEmployeeByUserId, getEmployeeRecord } from "@/db/queries/employees";
 import { listProjectMembers } from "@/db/queries/projects";
-import {
-  listActiveUsersForMentions,
-  listUserIdsWithPermission,
-} from "@/db/queries/notifications";
+import { listUserIdsWithPermission } from "@/db/queries/notifications";
 import {
   extractMentionTokens,
   notificationDedupeKey,
@@ -76,6 +73,7 @@ export async function notifyIssueCommented(input: {
   title: string;
   assigneeId: string | null;
   reporterId: string;
+  projectId: string;
   body: string;
 }) {
   const recipients = new Set(
@@ -99,7 +97,12 @@ export async function notifyIssueCommented(input: {
   if (tokens.length === 0) {
     return;
   }
-  const users = await listActiveUsersForMentions();
+  const members = await listProjectMembers(input.projectId);
+  const users = members.map((member) => ({
+    id: member.userId,
+    name: member.name,
+    email: member.email,
+  }));
   for (const mentioned of users) {
     const email = mentioned.email.toLowerCase();
     const local = email.split("@")[0] ?? "";

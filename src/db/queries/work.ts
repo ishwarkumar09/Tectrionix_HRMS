@@ -267,6 +267,7 @@ export async function listIssueLinks(issueId: string) {
     .select({
       id: issueLinks.id,
       linkType: issueLinks.linkType,
+      dependencyKind: issueLinks.dependencyKind,
       issueId: issues.id,
       issueKey: issues.issueKey,
       title: issues.title,
@@ -279,6 +280,7 @@ export async function listIssueLinks(issueId: string) {
     .select({
       id: issueLinks.id,
       linkType: issueLinks.linkType,
+      dependencyKind: issueLinks.dependencyKind,
       issueId: issues.id,
       issueKey: issues.issueKey,
       title: issues.title,
@@ -297,7 +299,36 @@ export async function listBlockingLinks(projectId: string) {
       targetIssueId: issueLinks.targetIssueId,
     })
     .from(issueLinks)
-    .where(and(eq(issueLinks.projectId, projectId), eq(issueLinks.linkType, "BLOCKS")));
+    .where(
+      and(
+        eq(issueLinks.projectId, projectId),
+        inArray(issueLinks.linkType, ["BLOCKS", "DEPENDS_ON", "REQUIRED_BY", "IS_BLOCKED_BY"]),
+      ),
+    );
+}
+
+export async function listSchedulingLinksForIssues(issueIds: string[]) {
+  if (issueIds.length === 0) {
+    return [];
+  }
+  return db
+    .select({
+      sourceIssueId: issueLinks.sourceIssueId,
+      targetIssueId: issueLinks.targetIssueId,
+      linkType: issueLinks.linkType,
+    })
+    .from(issueLinks)
+    .where(
+      and(
+        inArray(issueLinks.linkType, ["BLOCKS", "DEPENDS_ON", "REQUIRED_BY", "IS_BLOCKED_BY"]),
+        or(inArray(issueLinks.sourceIssueId, issueIds), inArray(issueLinks.targetIssueId, issueIds)),
+      ),
+    );
+}
+
+export async function getIssueByKey(issueKey: string) {
+  const [row] = await db.select().from(issues).where(eq(issues.issueKey, issueKey)).limit(1);
+  return row ?? null;
 }
 
 export async function listIssueWatchers(issueId: string) {

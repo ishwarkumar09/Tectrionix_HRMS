@@ -13,6 +13,17 @@ export function ProjectSectionNav({
     | "settings"
     | "board"
     | "backlog"
+    | "planning"
+    | "reports"
+    | "views"
+    | "chat"
+    | "documents"
+    | "activity"
+    | "meetings"
+    | "releases"
+    | "delivery"
+    | "qa"
+    | "capacity"
     | "standup";
 }) {
   return (
@@ -26,6 +37,17 @@ export function ProjectSectionNav({
           { id: "settings", href: `/projects/${projectId}?tab=settings`, label: "Settings" },
           { id: "board", href: `/projects/${projectId}/board`, label: "Board" },
           { id: "backlog", href: `/projects/${projectId}/backlog`, label: "Backlog" },
+          { id: "views", href: `/projects/${projectId}/views`, label: "Views" },
+          { id: "planning", href: `/projects/${projectId}/planning`, label: "Planning" },
+          { id: "reports", href: `/projects/${projectId}/reports`, label: "Reports" },
+          { id: "meetings", href: `/projects/${projectId}/meetings`, label: "Meetings" },
+          { id: "releases", href: `/projects/${projectId}/releases`, label: "Releases" },
+          { id: "delivery", href: `/projects/${projectId}/delivery`, label: "Delivery" },
+          { id: "qa", href: `/projects/${projectId}/qa`, label: "QA" },
+          { id: "capacity", href: `/projects/${projectId}/capacity`, label: "Capacity" },
+          { id: "chat", href: `/projects/${projectId}/chat`, label: "Chat" },
+          { id: "documents", href: `/projects/${projectId}/documents`, label: "Documents" },
+          { id: "activity", href: `/projects/${projectId}/activity`, label: "Activity" },
           { id: "standup", href: `/projects/${projectId}/standup`, label: "Standup" },
         ]}
       />

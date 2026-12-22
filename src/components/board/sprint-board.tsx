@@ -27,12 +27,14 @@ export function SprintBoard({
   statuses,
   assignees,
   movableIssueIds,
+  wipLimits = {},
 }: {
   projectId: string;
   issues: BoardIssue[];
   statuses: BoardStatus[];
   assignees: Array<{ id: string; label: string }>;
   movableIssueIds: string[];
+  wipLimits?: Record<string, number>;
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -270,7 +272,17 @@ export function SprintBoard({
                   />
                   {status.name}
                 </h2>
-                <span className="text-xs text-muted-foreground">{columnIssues.length}</span>
+                <span className="text-xs text-muted-foreground">
+                  {columnIssues.length}
+                  {wipLimits[status.id] != null && wipLimits[status.id]! > 0
+                    ? ` / ${wipLimits[status.id]}`
+                    : ""}
+                  {wipLimits[status.id] != null &&
+                  wipLimits[status.id]! > 0 &&
+                  columnIssues.length > wipLimits[status.id]!
+                    ? " · Over WIP"
+                    : ""}
+                </span>
               </div>
               <ul className="space-y-2">
                 {columnIssues.map((issue) => (

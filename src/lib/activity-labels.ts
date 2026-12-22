@@ -20,6 +20,8 @@ const ACTIVITY_LABELS: Record<string, string> = {
   "issue.dependency_created": "Dependency created",
   "issue.watched": "Watch started",
   "issue.unwatched": "Watch stopped",
+  "file.attached": "File attached",
+  "project.announced": "Announcement published",
 };
 
 export function activityActionLabel(action: string) {

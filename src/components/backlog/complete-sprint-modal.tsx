@@ -20,12 +20,24 @@ export function CompleteSprintModal({
   completed,
   unfinished,
   nextPlannedSprintName,
+  plannedSprints = [],
+  blockedCount = 0,
+  unestimatedCount = 0,
+  committedPoints,
+  completedPoints,
+  goal,
 }: {
   sprintId: string;
   sprintName: string;
   completed: HistoryIssue[];
   unfinished: HistoryIssue[];
   nextPlannedSprintName: string | null;
+  plannedSprints?: Array<{ id: string; name: string }>;
+  blockedCount?: number;
+  unestimatedCount?: number;
+  committedPoints?: number | null;
+  completedPoints?: number;
+  goal?: string | null;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -64,6 +76,15 @@ export function CompleteSprintModal({
         }}
       >
         <form onSubmit={onSubmit} className="space-y-4">
+          <section className="space-y-1 text-sm">
+            <p>Goal: {goal ?? "No goal"}</p>
+            <p>
+              Commitment {committedPoints ?? 0} · Completed {completedPoints ?? 0} story points
+            </p>
+            <p className="text-muted-foreground">
+              Blocked {blockedCount} · Unestimated {unestimatedCount}
+            </p>
+          </section>
           <section>
             <h3 className="text-sm font-medium">Completed issues ({completed.length})</h3>
             {completed.length === 0 ? (
@@ -111,6 +132,25 @@ export function CompleteSprintModal({
                 ? `Next planned sprint · ${nextPlannedSprintName}`
                 : "Next planned sprint (none available)"}
             </label>
+            {plannedSprints.length > 0 ? (
+              <label className="flex flex-col gap-2">
+                <span className="flex items-center gap-2">
+                  <input type="radio" name="destination" value="sprint" />
+                  Selected future sprint
+                </span>
+                <select
+                  name="destinationSprintId"
+                  className="h-9 rounded-lg border border-input-border bg-input px-3 text-sm"
+                  defaultValue={plannedSprints[0]?.id}
+                >
+                  {plannedSprints.map((sprint) => (
+                    <option key={sprint.id} value={sprint.id}>
+                      {sprint.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
           </fieldset>
           <div className="flex justify-end gap-2">
             <Button variant="secondary" disabled={pending} onClick={() => setOpen(false)}>

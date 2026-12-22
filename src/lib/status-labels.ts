@@ -87,6 +87,7 @@ const SPRINT_STATUS_LABELS: Record<(typeof SPRINT_STATUSES)[number], string> = {
   PLANNED: "Planned",
   ACTIVE: "Active",
   COMPLETED: "Completed",
+  CANCELLED: "Cancelled",
 };
 
 const WORKFLOW_CATEGORY_LABELS: Record<(typeof WORKFLOW_CATEGORIES)[number], string> = {

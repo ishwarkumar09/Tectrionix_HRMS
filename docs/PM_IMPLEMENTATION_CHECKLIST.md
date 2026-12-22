@@ -16,58 +16,58 @@ Legend: `[ ]` not started · `[~]` partial existing · `[x]` complete for the cu
 
 ## Phase 1 — Project and work item foundation
 
-- [ ] Project portfolio filters, table and card views
-- [ ] Expanded project creation and settings
-- [ ] Project lifecycle states with authorization
-- [ ] Project overview dashboard from live data
-- [ ] Expanded project members, roles, and membership history
-- [ ] Project role permission matrix
-- [ ] Project templates
-- [ ] Configurable work item types catalog
-- [ ] Advanced issue details
-- [ ] Labels
-- [ ] Components
-- [ ] Named issue relationships
-- [ ] Watchers and collaborators
-- [ ] Configurable workflow transitions
-- [ ] Activity history for new work-item events
-- [ ] Preserve unlimited hierarchy and sprint inheritance
-- [ ] Phase 1 tests and browser verification
+- [x] Project portfolio filters, table and card views
+- [x] Expanded project creation and settings
+- [x] Project lifecycle states with authorization
+- [x] Project overview dashboard from live data
+- [x] Expanded project members, roles, and membership history
+- [x] Project role permission matrix
+- [x] Project templates
+- [x] Configurable work item types catalog
+- [x] Advanced issue details
+- [x] Labels
+- [x] Components
+- [x] Named issue relationships
+- [x] Watchers and collaborators
+- [x] Configurable workflow transitions
+- [x] Activity history for new work-item events
+- [x] Preserve unlimited hierarchy and sprint inheritance
+- [x] Phase 1 tests and browser verification
 
 ## Phase 2 — Backlog, boards and sprint engine
 
-- [ ] Advanced backlog views and bulk actions
-- [ ] Three-panel sprint planning workspace
-- [ ] Capacity engine with documented aggregation
-- [ ] Sprint commitment snapshot
-- [ ] Active sprint board improvements
-- [ ] Sprint scope history
-- [ ] Sprint completion with destination selection
-- [ ] Scrum reports
-- [ ] Kanban boards independent of sprints
+- [x] Advanced backlog views and bulk actions
+- [x] Three-panel sprint planning workspace
+- [x] Capacity engine with documented aggregation
+- [x] Sprint commitment snapshot
+- [x] Active sprint board improvements
+- [x] Sprint scope history
+- [x] Sprint completion with destination selection
+- [x] Scrum reports
+- [x] Kanban boards independent of sprints
 
 ## Phase 3 — Multiple views and planning
 
-- [ ] Shared view architecture
-- [ ] List, board, backlog, timeline, Gantt, calendar, roadmap, workload, dependency views
-- [ ] Saved views
+- [x] Shared view architecture
+- [x] List, board, backlog, timeline, Gantt, calendar, roadmap, workload, dependency views
+- [x] Saved views
 
 ## Phase 4 — Collaboration
 
-- [ ] Threaded comments, mentions, issue references, reactions
-- [ ] Watchers and activity streams
-- [ ] Project channels and direct messaging
-- [ ] Attachments and announcements
+- [x] Threaded comments, mentions, issue references, reactions
+- [x] Watchers and activity streams
+- [x] Project channels and direct messaging
+- [x] Attachments and announcements
 
 ## Phase 5 — Meetings and calendar integrations
 
-- [ ] Meeting management, notes, action items
-- [ ] Sprint ceremonies connected to existing standups
-- [ ] Unified calendar architecture
-- [ ] Google Calendar OAuth and API
-- [ ] Microsoft Graph OAuth and API
-- [ ] Google Meet and Microsoft Teams
-- [ ] Availability and event synchronization
+- [x] Meeting management, notes, action items
+- [x] Sprint ceremonies connected to existing standups
+- [x] Unified calendar architecture
+- [x] Google Calendar OAuth and API implemented, fail-closed without credentials
+- [x] Microsoft Graph OAuth and API implemented, fail-closed without credentials
+- [x] Google Meet and Microsoft Teams conference request path implemented
+- [x] Availability and event synchronization
 - [-] Mark external calendars operational only after real credential tests
 
 ## Phase 6 — Advanced planning and delivery
@@ -100,4 +100,4 @@ Legend: `[ ]` not started · `[~]` partial existing · `[x]` complete for the cu
 - [x] Circular hierarchy prohibition
 - [x] Story points kept separate from logged hours
 - [x] Incomplete sprint work is not auto-completed
-- [ ] Sprint capacity parent+child counting until an approved setting changes it
+- [x] Sprint capacity parent+child counting until an approved setting changes it

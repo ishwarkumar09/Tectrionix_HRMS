@@ -20,7 +20,7 @@ import {
   getWorkflowStatusById,
   writeActivityLog,
 } from "@/db/queries/projects";
-import { listBlockingLinks, listWorkflowTransitions } from "@/db/queries/work";
+import { getIssueByKey, listSchedulingLinksForIssues, listWorkflowTransitions } from "@/db/queries/work";
 import { fail, ok, type ActionResult } from "@/lib/action-result";
 import { writeAuditLog } from "@/lib/audit";
 import { isSelfIssueLink, wouldCreateBlockingCycle } from "@/lib/issue-links";
@@ -31,6 +31,7 @@ import {
   canManageLabels,
   canManageWorkflow,
   canUpdateIssue,
+  canViewProject,
   canWatchIssue,
 } from "@/lib/project-access";
 import { isWorkflowTransitionAllowed } from "@/lib/workflow-transitions";
@@ -275,32 +276,51 @@ export async function createIssueLinkAction(
     const parsed = issueLinkSchemaNamed.safeParse({
       sourceIssueId: formData.get("sourceIssueId"),
       targetIssueId: formData.get("targetIssueId"),
+      targetIssueKey: formData.get("targetIssueKey"),
       linkType: formData.get("linkType"),
+      dependencyKind: formData.get("dependencyKind") || "FINISH_TO_START",
+      blockerReason: formData.get("blockerReason"),
     });
     if (!parsed.success) {
       return fail(parsed.error.issues[0]?.message ?? "Invalid issue link.");
-    }
-    if (isSelfIssueLink(parsed.data.sourceIssueId, parsed.data.targetIssueId)) {
-      return fail("An issue cannot be linked to itself.");
     }
     const { actor, issue, role } = await loadIssueAccess(parsed.data.sourceIssueId);
     if (!canManageIssueLinks(actor, role, issue)) {
       return fail("You do not have permission to link this issue.");
     }
-    const target = await getIssueById(parsed.data.targetIssueId);
-    if (!target || target.projectId !== issue.projectId) {
-      return fail("Linked issues must belong to the same project.");
+    const target = parsed.data.targetIssueId
+      ? await getIssueById(parsed.data.targetIssueId)
+      : await getIssueByKey(parsed.data.targetIssueKey.toUpperCase());
+    if (!target) {
+      return fail("Linked issue not found.");
     }
-    if (parsed.data.linkType === "BLOCKS") {
-      const edges = await listBlockingLinks(issue.projectId);
+    if (isSelfIssueLink(parsed.data.sourceIssueId, target.id)) {
+      return fail("An issue cannot be linked to itself.");
+    }
+    const targetMembership = await getProjectMembership(target.projectId, actor.id);
+    if (!canViewProject(actor, targetMembership?.role ?? null)) {
+      return fail("You cannot link to an issue in a project you cannot view.");
+    }
+    if (["BLOCKS", "DEPENDS_ON", "REQUIRED_BY", "IS_BLOCKED_BY"].includes(parsed.data.linkType)) {
+      const edges = await listSchedulingLinksForIssues([issue.id, target.id]);
+      const normalized = edges.map((edge) => {
+        if (edge.linkType === "IS_BLOCKED_BY" || edge.linkType === "DEPENDS_ON") {
+          return { sourceIssueId: edge.targetIssueId, targetIssueId: edge.sourceIssueId };
+        }
+        return { sourceIssueId: edge.sourceIssueId, targetIssueId: edge.targetIssueId };
+      });
+      const proposed =
+        parsed.data.linkType === "IS_BLOCKED_BY" || parsed.data.linkType === "DEPENDS_ON"
+          ? { sourceIssueId: target.id, targetIssueId: issue.id }
+          : { sourceIssueId: issue.id, targetIssueId: target.id };
       if (
         wouldCreateBlockingCycle({
-          sourceIssueId: parsed.data.sourceIssueId,
-          targetIssueId: parsed.data.targetIssueId,
-          blockingEdges: edges,
+          sourceIssueId: proposed.sourceIssueId,
+          targetIssueId: proposed.targetIssueId,
+          blockingEdges: normalized,
         })
       ) {
-        return fail("That blocking link would create a dependency cycle.");
+        return fail("That dependency would create a cycle.");
       }
     }
     const [created] = await db
@@ -308,8 +328,10 @@ export async function createIssueLinkAction(
       .values({
         projectId: issue.projectId,
         sourceIssueId: parsed.data.sourceIssueId,
-        targetIssueId: parsed.data.targetIssueId,
+        targetIssueId: target.id,
         linkType: parsed.data.linkType,
+        dependencyKind: parsed.data.dependencyKind,
+        blockerReason: parsed.data.blockerReason,
         createdBy: actor.id,
       })
       .returning({ id: issueLinks.id });

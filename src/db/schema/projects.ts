@@ -56,6 +56,8 @@ export const projects = pgTable(
     plannedEffortMinutes: integer("planned_effort_minutes"),
     defaultSprintDays: integer("default_sprint_days").default(14).notNull(),
     estimationMethod: text("estimation_method").default("STORY_POINTS").notNull(),
+    capacityAggregation: text("capacity_aggregation").default("ALL_ISSUES").notNull(),
+    dailyHours: integer("daily_hours").default(8).notNull(),
     templateId: uuid("template_id"),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })
@@ -123,13 +125,20 @@ export const sprints = pgTable(
       .references(() => projects.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
     goal: text("goal"),
+    description: text("description"),
+    ownerId: uuid("owner_id").references(() => user.id, { onDelete: "set null" }),
     startDate: date("start_date", { mode: "string" }),
     endDate: date("end_date", { mode: "string" }),
+    durationDays: integer("duration_days"),
+    estimationMethod: text("estimation_method").default("STORY_POINTS").notNull(),
+    planningNotes: text("planning_notes"),
     capacityPoints: integer("capacity_points").default(40).notNull(),
     status: text("status").default("PLANNED").notNull(),
     committedPoints: integer("committed_points"),
     completedPoints: integer("completed_points"),
+    startedAt: timestamp("started_at", { withTimezone: true }),
     completedAt: timestamp("completed_at", { withTimezone: true }),
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
@@ -242,6 +251,108 @@ export const sprintIssueHistory = pgTable(
   ],
 );
 
+export const sprintCommitmentSnapshots = pgTable(
+  "sprint_commitment_snapshots",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    sprintId: uuid("sprint_id")
+      .notNull()
+      .references(() => sprints.id, { onDelete: "cascade" }),
+    issueId: uuid("issue_id").references(() => issues.id, {
+      onDelete: "set null",
+    }),
+    issueKey: text("issue_key").notNull(),
+    title: text("title").notNull(),
+    storyPoints: integer("story_points"),
+    statusCategory: text("status_category").notNull(),
+    assigneeId: uuid("assignee_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    parentId: uuid("parent_id"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("sprint_commitment_snapshots_sprint_idx").on(table.sprintId),
+    uniqueIndex("sprint_commitment_snapshots_sprint_issue_uidx").on(
+      table.sprintId,
+      table.issueKey,
+    ),
+  ],
+);
+
+export const sprintScopeChanges = pgTable(
+  "sprint_scope_changes",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    sprintId: uuid("sprint_id")
+      .notNull()
+      .references(() => sprints.id, { onDelete: "cascade" }),
+    issueId: uuid("issue_id").references(() => issues.id, {
+      onDelete: "set null",
+    }),
+    issueKey: text("issue_key").notNull(),
+    changeType: text("change_type").notNull(),
+    reason: text("reason"),
+    actorId: uuid("actor_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    beforePoints: integer("before_points"),
+    afterPoints: integer("after_points"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("sprint_scope_changes_sprint_idx").on(table.sprintId),
+    index("sprint_scope_changes_issue_idx").on(table.issueId),
+  ],
+);
+
+export const sprintDailySnapshots = pgTable(
+  "sprint_daily_snapshots",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    sprintId: uuid("sprint_id")
+      .notNull()
+      .references(() => sprints.id, { onDelete: "cascade" }),
+    snapshotDate: date("snapshot_date", { mode: "string" }).notNull(),
+    remainingPoints: integer("remaining_points").notNull(),
+    completedPoints: integer("completed_points").notNull(),
+    scopePoints: integer("scope_points").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("sprint_daily_snapshots_sprint_date_uidx").on(
+      table.sprintId,
+      table.snapshotDate,
+    ),
+  ],
+);
+
+export const boardWipLimits = pgTable(
+  "board_wip_limits",
+  {
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    statusId: uuid("status_id")
+      .notNull()
+      .references(() => workflowStatuses.id, { onDelete: "cascade" }),
+    wipLimit: integer("wip_limit").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.projectId, table.statusId] }),
+    check("board_wip_limits_positive", sql`${table.wipLimit} >= 0`),
+  ],
+);
+
 export const issueComments = pgTable(
   "issue_comments",
   {
@@ -252,12 +363,20 @@ export const issueComments = pgTable(
     authorId: uuid("author_id")
       .notNull()
       .references(() => user.id, { onDelete: "restrict" }),
+    parentId: uuid("parent_id").references((): AnyPgColumn => issueComments.id, {
+      onDelete: "cascade",
+    }),
     body: text("body").notNull(),
+    editedAt: timestamp("edited_at", { withTimezone: true }),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
   },
-  (table) => [index("issue_comments_issue_idx").on(table.issueId)],
+  (table) => [
+    index("issue_comments_issue_idx").on(table.issueId),
+    index("issue_comments_parent_idx").on(table.parentId),
+  ],
 );
 
 export const activityLogs = pgTable(

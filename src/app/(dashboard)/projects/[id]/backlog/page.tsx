@@ -113,6 +113,7 @@ async function BacklogContent({ params }: { params: Promise<{ id: string }> }) {
         historyBySprint={historyBySprint}
         canManage={manage}
         canMove={canMoveSprintIssues(access.user, memberRole)}
+        capacityAggregation={project.capacityAggregation}
       />
     </section>
   );

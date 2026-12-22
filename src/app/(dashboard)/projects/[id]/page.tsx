@@ -38,6 +38,13 @@ import {
   listWorkflowTransitions,
   recordProjectView,
 } from "@/db/queries/work";
+import { listProjectMilestones, listProjectReleases, listProjectRisks } from "@/db/queries/delivery";
+import {
+  listIssueCommentsDetailed,
+  listProjectAttachments,
+  resolveIssueLinksForViewer,
+} from "@/db/queries/collaboration";
+import { extractIssueKeys } from "@/lib/collaboration";
 import { listDepartments } from "@/db/queries/departments";
 import { listBusinessUnits } from "@/db/queries/org-structure";
 import { PROJECT_METRIC_DEFINITIONS, projectHealth, ratioPercent } from "@/lib/project-metrics";
@@ -50,7 +57,6 @@ import {
   getProjectMembership,
   listAssignableUsers,
   listIssueActivity,
-  listIssueComments,
   listProjectIssues,
   listProjectMembers,
   listWorkflowStatuses,
@@ -60,7 +66,7 @@ import { getActiveSprint, listSprintIssues } from "@/db/queries/sprints";
 import { getRunningTimeEntry, listTimeEntries } from "@/db/queries/time-tracking";
 import { getLocalWorkDate } from "@/lib/attendance-dates";
 import { canTrackOwnTime } from "@/lib/time-tracking";
-import { sumStoryPoints } from "@/lib/sprint-planning";
+import { aggregateStoryPoints, capacityAggregationLabel } from "@/lib/capacity";
 import { employeeDisplayName } from "@/lib/hrms-constants";
 import { requirePageAccess } from "@/lib/page-access";
 import {
@@ -71,6 +77,7 @@ import {
   canManageProject,
   canUpdateIssue,
   canViewProject,
+  isProjectAdmin,
 } from "@/lib/project-access";
 import { ISSUE_PRIORITIES, ISSUE_TYPES } from "@/lib/project-constants";
 import { issueListQuerySchema } from "@/lib/validators/projects";
@@ -170,6 +177,9 @@ async function ProjectDetailContent({
     memberHistory,
     departments,
     businessUnits,
+    overviewMilestones,
+    overviewRisks,
+    overviewReleases,
   ] = await Promise.all([
     listProjectIssues(project.id, filters),
     listWorkflowStatuses(project.id),
@@ -185,6 +195,9 @@ async function ProjectDetailContent({
     listProjectMemberHistory(project.id),
     listDepartments(),
     listBusinessUnits(),
+    listProjectMilestones(project.id),
+    listProjectRisks(project.id),
+    listProjectReleases(project.id),
   ]);
   const issuesWithProgress = attachHierarchyMeta(
     issues,
@@ -211,7 +224,20 @@ async function ProjectDetailContent({
     selectedIssue && selectedIssue.projectId === project.id
       ? {
           issue: selectedIssue,
-          comments: await listIssueComments(selectedIssue.id),
+          comments: await (async () => {
+            const rows = await listIssueCommentsDetailed(selectedIssue.id);
+            const keys = [...new Set(rows.flatMap((comment) => extractIssueKeys(comment.body)))];
+            const issueLinks = await resolveIssueLinksForViewer(
+              keys,
+              access.user.id,
+              isProjectAdmin(access.user),
+            );
+            return rows.map((comment) => ({
+              ...comment,
+              issueLinks: issueLinks.filter((link) => comment.body.includes(`#${link.issueKey}`)),
+            }));
+          })(),
+          attachments: await listProjectAttachments(project.id, selectedIssue.id),
           activity: await listIssueActivity(selectedIssue.id),
           timeEntries: await listTimeEntries({ issueId: selectedIssue.id }),
           childTree: buildIssueTree(
@@ -262,6 +288,17 @@ async function ProjectDetailContent({
           { id: "settings", href: `/projects/${project.id}?tab=settings`, label: "Settings" },
           { id: "board", href: `/projects/${project.id}/board`, label: "Board" },
           { id: "backlog", href: `/projects/${project.id}/backlog`, label: "Backlog" },
+          { id: "views", href: `/projects/${project.id}/views`, label: "Views" },
+          { id: "planning", href: `/projects/${project.id}/planning`, label: "Planning" },
+          { id: "reports", href: `/projects/${project.id}/reports`, label: "Reports" },
+          { id: "meetings", href: `/projects/${project.id}/meetings`, label: "Meetings" },
+          { id: "releases", href: `/projects/${project.id}/releases`, label: "Releases" },
+          { id: "delivery", href: `/projects/${project.id}/delivery`, label: "Delivery" },
+          { id: "qa", href: `/projects/${project.id}/qa`, label: "QA" },
+          { id: "capacity", href: `/projects/${project.id}/capacity`, label: "Capacity" },
+          { id: "chat", href: `/projects/${project.id}/chat`, label: "Chat" },
+          { id: "documents", href: `/projects/${project.id}/documents`, label: "Documents" },
+          { id: "activity", href: `/projects/${project.id}/activity`, label: "Activity" },
           { id: "standup", href: `/projects/${project.id}/standup`, label: "Standup" },
         ]}
       />
@@ -320,6 +357,56 @@ async function ProjectDetailContent({
             />
           </div>
           <div className="grid gap-4 md:grid-cols-3">
+            <article className="rounded-2xl border border-border bg-card p-5">
+              <h2 className="text-sm font-medium text-muted">Upcoming milestones</h2>
+              {overviewMilestones.length === 0 ? (
+                <p className="mt-2 text-sm text-muted-foreground">No milestones yet.</p>
+              ) : (
+                <ul className="mt-2 space-y-1 text-sm">
+                  {overviewMilestones.slice(0, 4).map((milestone) => (
+                    <li key={milestone.id}>
+                      {milestone.name} · {milestone.dueDate ?? "No date"} · {milestone.status}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <Link href={`/projects/${project.id}/delivery`} className="mt-2 inline-block text-sm underline">
+                Open delivery
+              </Link>
+            </article>
+            <article className="rounded-2xl border border-border bg-card p-5">
+              <h2 className="text-sm font-medium text-muted">Project risks</h2>
+              {overviewRisks.length === 0 ? (
+                <p className="mt-2 text-sm text-muted-foreground">No open risks.</p>
+              ) : (
+                <ul className="mt-2 space-y-1 text-sm">
+                  {overviewRisks.slice(0, 4).map((risk) => (
+                    <li key={risk.id}>
+                      {risk.title} · {risk.status}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </article>
+            <article className="rounded-2xl border border-border bg-card p-5">
+              <h2 className="text-sm font-medium text-muted">Releases</h2>
+              {overviewReleases.length === 0 ? (
+                <p className="mt-2 text-sm text-muted-foreground">No releases yet.</p>
+              ) : (
+                <ul className="mt-2 space-y-1 text-sm">
+                  {overviewReleases.slice(0, 4).map((release) => (
+                    <li key={release.id}>
+                      {release.version} · {release.status}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <Link href={`/projects/${project.id}/releases`} className="mt-2 inline-block text-sm underline">
+                Open releases
+              </Link>
+            </article>
+          </div>
+          <div className="grid gap-4 md:grid-cols-3">
             {counts.map((row) => (
               <article key={row.statusId} className="rounded-2xl border border-border bg-card p-5">
                 <h2 className="text-sm font-medium text-muted">{row.statusName}</h2>
@@ -332,10 +419,10 @@ async function ProjectDetailContent({
                 <div className="mt-2 space-y-1 text-sm">
                   <p className="font-medium">{activeSprint.name}</p>
                   <p className="text-muted-foreground">
-                    {sumStoryPoints(activeSprintIssues)} / {activeSprint.capacityPoints} story points
+                    {aggregateStoryPoints(activeSprintIssues, project.capacityAggregation)} / {activeSprint.capacityPoints} story points
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    Capacity currently sums story points on every sprint issue, including parents and children.
+                    {capacityAggregationLabel(project.capacityAggregation)}
                   </p>
                   <Link href={`/projects/${project.id}/backlog`} className="underline">
                     Open backlog
@@ -647,6 +734,13 @@ async function ProjectDetailContent({
           )}
           canCreate={canCreateIssue(access.user, memberRole)}
           comments={drawer.comments}
+          currentUserId={access.user.id}
+          mentionMembers={members.map((member) => ({
+            id: member.userId,
+            name: member.name,
+            email: member.email,
+          }))}
+          attachments={drawer.attachments}
           activity={drawer.activity}
           canEdit={canUpdateIssue(access.user, memberRole, drawer.issue)}
           canAssign={canAssignIssue(access.user, memberRole)}

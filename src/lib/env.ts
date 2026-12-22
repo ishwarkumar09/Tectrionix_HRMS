@@ -12,6 +12,11 @@ const envSchema = z.object({
   SEED_ADMIN_NAME: z.string().min(1).optional(),
   SEED_DEMO_PASSWORD: z.string().min(12).optional(),
   CRON_SECRET: z.string().min(16).optional(),
+  GOOGLE_CALENDAR_CLIENT_ID: z.string().min(1).optional(),
+  GOOGLE_CALENDAR_CLIENT_SECRET: z.string().min(1).optional(),
+  MICROSOFT_CALENDAR_CLIENT_ID: z.string().min(1).optional(),
+  MICROSOFT_CALENDAR_CLIENT_SECRET: z.string().min(1).optional(),
+  MICROSOFT_CALENDAR_TENANT_ID: z.string().min(1).optional(),
   NODE_ENV: z
     .enum(["development", "test", "production"])
     .default("development"),
@@ -30,6 +35,11 @@ function readEnv(): Env {
     SEED_ADMIN_NAME: process.env.SEED_ADMIN_NAME,
     SEED_DEMO_PASSWORD: process.env.SEED_DEMO_PASSWORD,
     CRON_SECRET: process.env.CRON_SECRET,
+    GOOGLE_CALENDAR_CLIENT_ID: process.env.GOOGLE_CALENDAR_CLIENT_ID,
+    GOOGLE_CALENDAR_CLIENT_SECRET: process.env.GOOGLE_CALENDAR_CLIENT_SECRET,
+    MICROSOFT_CALENDAR_CLIENT_ID: process.env.MICROSOFT_CALENDAR_CLIENT_ID,
+    MICROSOFT_CALENDAR_CLIENT_SECRET: process.env.MICROSOFT_CALENDAR_CLIENT_SECRET,
+    MICROSOFT_CALENDAR_TENANT_ID: process.env.MICROSOFT_CALENDAR_TENANT_ID,
     NODE_ENV: process.env.NODE_ENV,
   });
 

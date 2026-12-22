@@ -56,8 +56,30 @@ export type EstimationMethod = (typeof ESTIMATION_METHODS)[number];
 export const WORKFLOW_CATEGORIES = ["TODO", "IN_PROGRESS", "DONE"] as const;
 export type WorkflowCategory = (typeof WORKFLOW_CATEGORIES)[number];
 
-export const SPRINT_STATUSES = ["PLANNED", "ACTIVE", "COMPLETED"] as const;
+export const SPRINT_STATUSES = ["PLANNED", "ACTIVE", "COMPLETED", "CANCELLED"] as const;
 export type SprintStatus = (typeof SPRINT_STATUSES)[number];
+
+export const CAPACITY_AGGREGATIONS = [
+  "ALL_ISSUES",
+  "LEAF_ONLY",
+  "PARENT_ONLY",
+] as const;
+export type CapacityAggregation = (typeof CAPACITY_AGGREGATIONS)[number];
+
+export const SPRINT_SCOPE_CHANGE_TYPES = [
+  "ADDED",
+  "REMOVED",
+  "REASSIGNED",
+  "ESTIMATE_CHANGED",
+] as const;
+export type SprintScopeChangeType = (typeof SPRINT_SCOPE_CHANGE_TYPES)[number];
+
+export const CAPACITY_AGGREGATION_LABELS: Record<CapacityAggregation, string> = {
+  ALL_ISSUES:
+    "Sums story points on every sprint issue, including parents and children. This is the historical default.",
+  LEAF_ONLY: "Sums story points only on issues that have no children.",
+  PARENT_ONLY: "Sums story points only on issues that have children, plus issues with no parent and no children.",
+};
 
 export const ISSUE_TYPES = [
   "EPIC",
@@ -142,6 +164,45 @@ export type PortfolioScope = (typeof PORTFOLIO_SCOPES)[number];
 
 export const PROJECT_KEY_PATTERN = /^[A-Z][A-Z0-9]{1,5}$/;
 
+export const WORK_VIEW_TYPES = [
+  "list",
+  "board",
+  "backlog",
+  "timeline",
+  "gantt",
+  "calendar",
+  "roadmap",
+  "workload",
+  "dependencies",
+] as const;
+export type WorkViewType = (typeof WORK_VIEW_TYPES)[number];
+
+export const SAVED_VIEW_VISIBILITIES = ["PRIVATE", "SHARED"] as const;
+export type SavedViewVisibility = (typeof SAVED_VIEW_VISIBILITIES)[number];
+
+export const TIMELINE_SCALES = ["day", "week", "month", "quarter", "year"] as const;
+export type TimelineScale = (typeof TIMELINE_SCALES)[number];
+
+export const CALENDAR_MODES = ["month", "week", "day", "agenda"] as const;
+export type CalendarMode = (typeof CALENDAR_MODES)[number];
+
+export const LIST_VIEW_COLUMNS = [
+  "key",
+  "summary",
+  "type",
+  "status",
+  "priority",
+  "assignee",
+  "reporter",
+  "parent",
+  "sprint",
+  "storyPoints",
+  "dueDate",
+  "startDate",
+  "updatedAt",
+] as const;
+export type ListViewColumn = (typeof LIST_VIEW_COLUMNS)[number];
+
 export const DEFAULT_WORKFLOW_STATUSES = [
   { name: "To Do", category: "TODO", orderIndex: 0, color: "#64748b" },
   { name: "In Progress", category: "IN_PROGRESS", orderIndex: 1, color: "#2563eb" },
@@ -207,6 +268,55 @@ export const PROJECT_STATUS_TRANSITIONS: Record<ProjectStatus, readonly ProjectS
   CANCELLED: ["DRAFT", "ARCHIVED"],
   ARCHIVED: ["ACTIVE"],
 };
+
+export const MEETING_TYPES = [
+  "SPRINT_PLANNING",
+  "DAILY_STANDUP",
+  "SPRINT_REVIEW",
+  "SPRINT_RETROSPECTIVE",
+  "BACKLOG_REFINEMENT",
+  "PROJECT_KICKOFF",
+  "PROJECT_STATUS",
+  "TECHNICAL_DISCUSSION",
+  "ARCHITECTURE_REVIEW",
+  "CODE_REVIEW",
+  "QA_REVIEW",
+  "RELEASE_PLANNING",
+  "STAKEHOLDER",
+  "ONE_TO_ONE",
+  "GENERAL",
+] as const;
+export type MeetingType = (typeof MEETING_TYPES)[number];
+
+export const MEETING_STATUSES = ["SCHEDULED", "COMPLETED", "CANCELLED"] as const;
+export type MeetingStatus = (typeof MEETING_STATUSES)[number];
+
+export const MEETING_RSVP = ["PENDING", "ACCEPTED", "DECLINED", "TENTATIVE"] as const;
+export type MeetingRsvp = (typeof MEETING_RSVP)[number];
+
+export const CALENDAR_PROVIDERS = ["INTERNAL", "GOOGLE", "MICROSOFT"] as const;
+export type CalendarProviderKey = (typeof CALENDAR_PROVIDERS)[number];
+
+export const RELEASE_STATUSES = ["UNRELEASED", "IN_PROGRESS", "READY", "RELEASED", "ARCHIVED"] as const;
+export type ReleaseStatus = (typeof RELEASE_STATUSES)[number];
+
+export const MILESTONE_STATUSES = ["PLANNED", "IN_PROGRESS", "AT_RISK", "COMPLETED", "CANCELLED"] as const;
+export type MilestoneStatus = (typeof MILESTONE_STATUSES)[number];
+
+export const RISK_STATUSES = ["OPEN", "MITIGATING", "ACCEPTED", "CLOSED"] as const;
+export type RiskStatus = (typeof RISK_STATUSES)[number];
+
+export const DEPENDENCY_KINDS = ["FINISH_TO_START", "START_TO_START", "FINISH_TO_FINISH", "START_TO_FINISH"] as const;
+export type DependencyKind = (typeof DEPENDENCY_KINDS)[number];
+
+export const TEST_EXECUTION_STATUSES = ["NOT_EXECUTED", "PASS", "FAIL", "BLOCKED"] as const;
+export type TestExecutionStatus = (typeof TEST_EXECUTION_STATUSES)[number];
+
+export const INITIATIVE_STATUSES = ["PLANNED", "IN_PROGRESS", "AT_RISK", "COMPLETED", "CANCELLED"] as const;
+export type InitiativeStatus = (typeof INITIATIVE_STATUSES)[number];
+
+export const DEPLOYMENT_STATUSES = ["NOT_STARTED", "IN_PROGRESS", "DEPLOYED", "ROLLED_BACK"] as const;
+export type DeploymentStatus = (typeof DEPLOYMENT_STATUSES)[number];
 
 export function formatIssueKey(projectKey: string, counter: number) {
   return `${projectKey}-${counter}`;

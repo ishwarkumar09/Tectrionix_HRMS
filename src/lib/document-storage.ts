@@ -60,6 +60,13 @@ const GENERATED_STORAGE_ROOT = path.join(
   "generated-documents",
 );
 
+const PROJECT_STORAGE_ROOT = path.join(
+  process.cwd(),
+  "storage",
+  "private",
+  "project-files",
+);
+
 export function documentStorageRoot() {
   return DEFAULT_STORAGE_ROOT;
 }
@@ -232,4 +239,20 @@ export async function saveGeneratedDocument(input: {
 
 export async function readGeneratedDocument(storageKey: string) {
   return readPrivateFile(generatedStorageRoot(), storageKey);
+}
+
+export function projectStorageRoot() {
+  return PROJECT_STORAGE_ROOT;
+}
+
+export async function saveProjectFile(input: {
+  ownerId: string;
+  fileName: string;
+  bytes: Buffer;
+}) {
+  return savePrivateFile(projectStorageRoot(), input.ownerId, input.fileName, input.bytes);
+}
+
+export async function readProjectFile(storageKey: string) {
+  return readPrivateFile(projectStorageRoot(), storageKey);
 }

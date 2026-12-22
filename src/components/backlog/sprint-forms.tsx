@@ -3,25 +3,99 @@
 import { FormEvent, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
+  cancelPlannedSprintAction,
   createSprintAction,
   deletePlannedSprintAction,
+  getSprintStartPreviewAction,
   startSprintAction,
   updateSprintAction,
 } from "@/actions/sprints/sprints";
 import { Button } from "@/components/ui/button";
 import { ConfirmButton } from "@/components/ui/confirm-button";
 import { Dialog } from "@/components/ui/dialog";
-import { Field, FormError, Input, Textarea } from "@/components/ui/field";
+import { Field, FormError, Input, Select, Textarea } from "@/components/ui/field";
+import { ESTIMATION_METHODS } from "@/lib/project-constants";
+import { capacityAggregationLabel } from "@/lib/capacity";
 
 type SprintFormValues = {
   id: string;
   name: string;
   goal: string | null;
+  description?: string | null;
   startDate: string | null;
   endDate: string | null;
   capacityPoints: number;
   status: string;
+  durationDays?: number | null;
+  estimationMethod?: string | null;
+  planningNotes?: string | null;
 };
+
+function SprintFields({
+  prefix,
+  sprint,
+}: {
+  prefix: string;
+  sprint?: SprintFormValues;
+}) {
+  return (
+    <>
+      <Field label="Sprint name" htmlFor={`${prefix}-name`} required>
+        <Input id={`${prefix}-name`} name="name" required defaultValue={sprint?.name ?? ""} />
+      </Field>
+      <Field label="Goal" htmlFor={`${prefix}-goal`}>
+        <Textarea id={`${prefix}-goal`} name="goal" defaultValue={sprint?.goal ?? ""} />
+      </Field>
+      <Field label="Description" htmlFor={`${prefix}-description`}>
+        <Textarea id={`${prefix}-description`} name="description" defaultValue={sprint?.description ?? ""} />
+      </Field>
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Field label="Start date" htmlFor={`${prefix}-start`}>
+          <Input id={`${prefix}-start`} name="startDate" type="date" defaultValue={sprint?.startDate ?? ""} />
+        </Field>
+        <Field label="End date" htmlFor={`${prefix}-end`}>
+          <Input id={`${prefix}-end`} name="endDate" type="date" defaultValue={sprint?.endDate ?? ""} />
+        </Field>
+        <Field label="Capacity points" htmlFor={`${prefix}-capacity`}>
+          <Input
+            id={`${prefix}-capacity`}
+            name="capacityPoints"
+            type="number"
+            min={0}
+            defaultValue={sprint?.capacityPoints ?? 40}
+          />
+        </Field>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Duration days" htmlFor={`${prefix}-duration`}>
+          <Input
+            id={`${prefix}-duration`}
+            name="durationDays"
+            type="number"
+            min={1}
+            defaultValue={sprint?.durationDays ?? 14}
+          />
+        </Field>
+        <Field label="Estimation method" htmlFor={`${prefix}-estimation`}>
+          <Select
+            id={`${prefix}-estimation`}
+            name="estimationMethod"
+            defaultValue={sprint?.estimationMethod ?? "STORY_POINTS"}
+          >
+            {ESTIMATION_METHODS.map((method) => (
+              <option key={method} value={method}>
+                {method.replaceAll("_", " ")}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      </div>
+      <Field label="Planning notes" htmlFor={`${prefix}-notes`}>
+        <Textarea id={`${prefix}-notes`} name="planningNotes" defaultValue={sprint?.planningNotes ?? ""} />
+      </Field>
+    </>
+  );
+}
 
 export function SprintCreateForm({ projectId }: { projectId: string }) {
   const router = useRouter();
@@ -53,27 +127,11 @@ export function SprintCreateForm({ projectId }: { projectId: string }) {
       <Dialog
         open={open}
         title="Create sprint"
-        description="Plan a sprint name, dates, and capacity."
+        description="Plan a sprint name, dates, capacity, and estimation method."
         onClose={() => setOpen(false)}
       >
         <form onSubmit={onSubmit} className="space-y-4">
-          <Field label="Sprint name" htmlFor="sprint-name" required>
-            <Input id="sprint-name" name="name" required />
-          </Field>
-          <Field label="Goal" htmlFor="sprint-goal">
-            <Textarea id="sprint-goal" name="goal" />
-          </Field>
-          <div className="grid gap-4 sm:grid-cols-3">
-            <Field label="Start date" htmlFor="sprint-start">
-              <Input id="sprint-start" name="startDate" type="date" />
-            </Field>
-            <Field label="End date" htmlFor="sprint-end">
-              <Input id="sprint-end" name="endDate" type="date" />
-            </Field>
-            <Field label="Capacity points" htmlFor="sprint-capacity">
-              <Input id="sprint-capacity" name="capacityPoints" type="number" min={0} defaultValue={40} />
-            </Field>
-          </div>
+          <SprintFields prefix="sprint" />
           <FormError message={error} />
           <div className="flex justify-end gap-2">
             <Button variant="secondary" disabled={pending} onClick={() => setOpen(false)}>
@@ -118,39 +176,7 @@ export function SprintEditForm({
 
   return (
     <form onSubmit={onSubmit} className="mt-3 space-y-4">
-      <Field label="Sprint name" htmlFor={`sprint-edit-name-${sprint.id}`} required>
-        <Input id={`sprint-edit-name-${sprint.id}`} name="name" required defaultValue={sprint.name} />
-      </Field>
-      <Field label="Goal" htmlFor={`sprint-edit-goal-${sprint.id}`}>
-        <Textarea id={`sprint-edit-goal-${sprint.id}`} name="goal" defaultValue={sprint.goal ?? ""} />
-      </Field>
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Field label="Start date" htmlFor={`sprint-edit-start-${sprint.id}`}>
-          <Input
-            id={`sprint-edit-start-${sprint.id}`}
-            name="startDate"
-            type="date"
-            defaultValue={sprint.startDate ?? ""}
-          />
-        </Field>
-        <Field label="End date" htmlFor={`sprint-edit-end-${sprint.id}`}>
-          <Input
-            id={`sprint-edit-end-${sprint.id}`}
-            name="endDate"
-            type="date"
-            defaultValue={sprint.endDate ?? ""}
-          />
-        </Field>
-        <Field label="Capacity points" htmlFor={`sprint-edit-capacity-${sprint.id}`}>
-          <Input
-            id={`sprint-edit-capacity-${sprint.id}`}
-            name="capacityPoints"
-            type="number"
-            min={0}
-            defaultValue={sprint.capacityPoints}
-          />
-        </Field>
-      </div>
+      <SprintFields prefix={`sprint-edit-${sprint.id}`} sprint={sprint} />
       <Button type="submit" variant="secondary" loading={pending}>
         Save sprint
       </Button>
@@ -161,28 +187,91 @@ export function SprintEditForm({
 
 export function StartSprintButton({ sprintId }: { sprintId: string }) {
   const router = useRouter();
+  const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const [preview, setPreview] = useState<Awaited<ReturnType<typeof getSprintStartPreviewAction>> | null>(
+    null,
+  );
+
+  function openPreview() {
+    setError(null);
+    startTransition(async () => {
+      const result = await getSprintStartPreviewAction(sprintId);
+      setPreview(result);
+      if (!result.success) {
+        setError(result.error);
+        return;
+      }
+      setOpen(true);
+    });
+  }
+
+  function confirmStart() {
+    setError(null);
+    startTransition(async () => {
+      const result = await startSprintAction(sprintId);
+      if (!result.success) {
+        setError(result.error);
+        return;
+      }
+      setOpen(false);
+      router.refresh();
+    });
+  }
+
+  const data = preview?.success ? preview.data : null;
 
   return (
     <div className="space-y-2">
-      <Button
-        loading={pending}
-        onClick={() => {
-          setError(null);
-          startTransition(async () => {
-            const result = await startSprintAction(sprintId);
-            if (!result.success) {
-              setError(result.error);
-              return;
-            }
-            router.refresh();
-          });
+      <Button loading={pending && !open} onClick={openPreview}>
+        Start sprint
+      </Button>
+      <Dialog
+        open={open}
+        title={data ? `Start ${data.sprintName}` : "Start sprint"}
+        description="Review commitment, capacity, and warnings before starting."
+        onClose={() => {
+          if (!pending) {
+            setOpen(false);
+          }
         }}
       >
-        {pending ? "Starting..." : "Start sprint"}
-      </Button>
-      <FormError message={error} />
+        {data ? (
+          <div className="space-y-3 text-sm">
+            <p>Goal: {data.goal ?? "No goal"}</p>
+            <p>
+              Dates: {data.startDate ?? "Missing"} → {data.endDate ?? "Missing"}
+            </p>
+            <p>
+              Commitment: {data.committedPoints} / {data.capacityPoints} story points across {data.issueCount}{" "}
+              issues
+            </p>
+            <p className="text-muted-foreground">{capacityAggregationLabel(data.aggregation)}</p>
+            <ul className="space-y-1 text-muted-foreground">
+              <li>Unassigned: {data.unassignedCount}</li>
+              <li>Blocked: {data.blockedCount}</li>
+              <li>Unestimated: {data.unestimatedCount}</li>
+              {data.overCapacity ? <li className="text-danger">Committed work exceeds capacity.</li> : null}
+              {!data.datesComplete ? (
+                <li className="text-danger">Start and end dates are required before the sprint can start.</li>
+              ) : null}
+            </ul>
+            <FormError message={error} />
+            <div className="flex justify-end gap-2">
+              <Button variant="secondary" disabled={pending} onClick={() => setOpen(false)}>
+                Cancel
+              </Button>
+              <Button loading={pending} disabled={!data.datesComplete} onClick={confirmStart}>
+                Confirm start
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <FormError message={error} />
+        )}
+      </Dialog>
+      {!open ? <FormError message={error} /> : null}
     </div>
   );
 }
@@ -202,6 +291,33 @@ export function DeletePlannedSprintButton({ sprintId }: { sprintId: string }) {
         onConfirm={async () => {
           setError(null);
           const result = await deletePlannedSprintAction(sprintId);
+          if (!result.success) {
+            setError(result.error);
+            return;
+          }
+          router.refresh();
+        }}
+      />
+      <FormError message={error} />
+    </div>
+  );
+}
+
+export function CancelPlannedSprintButton({ sprintId }: { sprintId: string }) {
+  const router = useRouter();
+  const [error, setError] = useState<string | null>(null);
+
+  return (
+    <div className="space-y-2">
+      <ConfirmButton
+        label="Cancel sprint"
+        title="Cancel this planned sprint?"
+        description="The sprint is kept as cancelled history. Planned issues return to the backlog."
+        confirmLabel="Cancel sprint"
+        destructive
+        onConfirm={async () => {
+          setError(null);
+          const result = await cancelPlannedSprintAction(sprintId);
           if (!result.success) {
             setError(result.error);
             return;

@@ -30,6 +30,7 @@ const ICONS: Record<string, typeof LayoutDashboard> = {
   "/people/profile": UserRound,
   "/my-work": Briefcase,
   "/projects": FolderKanban,
+  "/messages": Users,
   "/people/employees": Users,
   "/team": Users,
   "/people/organization": Users,

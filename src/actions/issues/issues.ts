@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { issueComments, issues, projects } from "@/db/schema";
 import { getProjectHierarchySnapshot } from "@/db/queries/issue-hierarchy";
+import { getIssueCommentById } from "@/db/queries/collaboration";
 import {
   getIssueById,
   getProjectById,
@@ -13,9 +14,13 @@ import {
   listWorkflowStatuses,
   writeActivityLog,
 } from "@/db/queries/projects";
+import { getSprintById } from "@/db/queries/sprints";
 import { fail, ok, type ActionResult } from "@/lib/action-result";
+import { getLocalWorkDate } from "@/lib/attendance-dates";
 import { writeAuditLog } from "@/lib/audit";
+import { getOrganizationTimezone } from "@/lib/organization";
 import { requireAuth } from "@/lib/permissions";
+import { recordSprintScopeChange, writeDailySprintSnapshot } from "@/services/sprints/snapshots";
 import {
   canAssignIssue,
   canCommentOnIssue,
@@ -48,6 +53,7 @@ import {
   issueWriteSchema,
 } from "@/lib/validators/projects";
 import { assertIssueWorkflowTransition } from "@/actions/work/foundation";
+import { recordCommentCollaboration } from "@/actions/collaboration/collaboration";
 
 function issueFormValues(formData: FormData) {
   return {
@@ -423,6 +429,40 @@ export async function updateIssueAction(
         assigneeId: parsed.data.assigneeId ?? null,
       });
     }
+    if (issue.sprintId) {
+      const sprint = await getSprintById(issue.sprintId);
+      if (sprint?.status === "ACTIVE") {
+        if ((parsed.data.assigneeId ?? null) !== issue.assigneeId) {
+          await recordSprintScopeChange({
+            sprintId: sprint.id,
+            issueId: issue.id,
+            issueKey: issue.issueKey,
+            changeType: "REASSIGNED",
+            actorId: actor.id,
+            beforePoints: issue.storyPoints,
+            afterPoints: parsed.data.storyPoints,
+          });
+        }
+        if ((parsed.data.storyPoints ?? null) !== (issue.storyPoints ?? null)) {
+          await recordSprintScopeChange({
+            sprintId: sprint.id,
+            issueId: issue.id,
+            issueKey: issue.issueKey,
+            changeType: "ESTIMATE_CHANGED",
+            actorId: actor.id,
+            beforePoints: issue.storyPoints,
+            afterPoints: parsed.data.storyPoints,
+          });
+        }
+        const project = await getProjectById(issue.projectId);
+        const timezone = await getOrganizationTimezone();
+        await writeDailySprintSnapshot({
+          sprintId: sprint.id,
+          snapshotDate: getLocalWorkDate(new Date(), timezone),
+          aggregation: project?.capacityAggregation ?? "ALL_ISSUES",
+        });
+      }
+    }
     await notifyIssueStatusChanged({
       actorId: actor.id,
       issueId: issue.id,
@@ -753,6 +793,7 @@ export async function addIssueCommentAction(
     const parsed = issueCommentSchema.safeParse({
       issueId: formData.get("issueId"),
       body: formData.get("body"),
+      parentId: formData.get("parentId") ?? "",
     });
     if (!parsed.success) {
       return fail(parsed.error.issues[0]?.message ?? "Invalid comment.");
@@ -765,12 +806,19 @@ export async function addIssueCommentAction(
     if (!canCommentOnIssue(actor, membership?.role ?? null)) {
       return fail("You do not have permission to comment on this issue.");
     }
+    if (parsed.data.parentId) {
+      const parent = await getIssueCommentById(parsed.data.parentId);
+      if (!parent || parent.issueId !== issue.id || parent.deletedAt) {
+        return fail("Reply to a comment on this issue.");
+      }
+    }
     const [created] = await db
       .insert(issueComments)
       .values({
         issueId: issue.id,
         authorId: actor.id,
         body: parsed.data.body,
+        parentId: parsed.data.parentId ?? null,
       })
       .returning({ id: issueComments.id });
     await writeActivityLog({
@@ -789,7 +837,18 @@ export async function addIssueCommentAction(
       title: issue.title,
       assigneeId: issue.assigneeId,
       reporterId: issue.reporterId,
+      projectId: issue.projectId,
       body: parsed.data.body,
+    });
+    await recordCommentCollaboration({
+      commentId: created.id,
+      issueId: issue.id,
+      projectId: issue.projectId,
+      actorId: actor.id,
+      actorName: actor.name,
+      issueKey: issue.issueKey,
+      body: parsed.data.body,
+      skipUserIds: [issue.assigneeId, issue.reporterId].filter((id): id is string => Boolean(id)),
     });
     revalidateIssue(issue.projectId);
     return ok({ id: created.id });

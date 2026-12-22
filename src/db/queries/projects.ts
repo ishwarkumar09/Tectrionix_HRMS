@@ -261,14 +261,23 @@ export async function listIssueComments(issueId: string) {
   return db
     .select({
       id: issueComments.id,
+      parentId: issueComments.parentId,
       body: issueComments.body,
+      authorId: issueComments.authorId,
+      editedAt: issueComments.editedAt,
+      deletedAt: issueComments.deletedAt,
       createdAt: issueComments.createdAt,
       authorName: user.name,
     })
     .from(issueComments)
     .innerJoin(user, eq(issueComments.authorId, user.id))
     .where(eq(issueComments.issueId, issueId))
-    .orderBy(asc(issueComments.createdAt));
+    .orderBy(asc(issueComments.createdAt)).then((rows) =>
+      rows.map((row) => ({
+        ...row,
+        body: row.deletedAt ? "This comment was deleted." : row.body,
+      })),
+    );
 }
 
 export async function listIssueActivity(issueId: string) {

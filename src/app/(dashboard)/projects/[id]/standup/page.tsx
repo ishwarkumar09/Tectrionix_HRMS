@@ -8,7 +8,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { filterControlClassName } from "@/components/ui/field";
 import { FilterBar } from "@/components/ui/filter-bar";
 import { PageHeader } from "@/components/ui/page-header";
-import { listBoardIssues } from "@/db/queries/board";
+import { listBoardIssues, listProjectBoardIssues } from "@/db/queries/board";
+import { canUseKanbanBoard } from "@/lib/sprint-planning";
 import {
   getProjectById,
   getProjectMembership,
@@ -91,7 +92,12 @@ async function StandupContent({
   ]);
   const today = getLocalWorkDate(new Date(), timezone);
   const dateFormat = await getOrganizationDateFormat();
-  const issues = activeSprint ? await listBoardIssues(activeSprint.id) : [];
+  const kanbanBoard = canUseKanbanBoard(project.methodology);
+  const issues = kanbanBoard
+    ? await listProjectBoardIssues(project.id)
+    : activeSprint
+      ? await listBoardIssues(activeSprint.id)
+      : [];
   const groups = groupStandupIssues(issues, assigneeId || undefined);
   const recent = recentlyUpdatedIssues(
     assigneeId ? issues.filter((issue) => issue.assigneeId === assigneeId) : issues,
@@ -118,6 +124,12 @@ async function StandupContent({
               memberRole={membership?.role ?? null}
             />
             <Link
+              href={`/projects/${project.id}/meetings/new?type=DAILY_STANDUP${activeSprint ? `&sprintId=${activeSprint.id}` : ""}`}
+              className={buttonClassName({ variant: "secondary" })}
+            >
+              Schedule standup
+            </Link>
+            <Link
               href={`/projects/${project.id}`}
               className={buttonClassName({ variant: "secondary" })}
             >
@@ -127,7 +139,7 @@ async function StandupContent({
         }
       />
       <ProjectSectionNav projectId={project.id} current="standup" />
-      {!activeSprint ? (
+      {!kanbanBoard && !activeSprint ? (
         <EmptyState
           title="No active sprint"
           description="Start a sprint from the backlog to run standup."

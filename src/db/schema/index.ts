@@ -8,6 +8,8 @@ export * from "./attendance";
 export * from "./leave";
 export * from "./projects";
 export * from "./work";
+export * from "./meetings";
+export * from "./delivery";
 export * from "./time-tracking";
 export * from "./workforce";
 export * from "./hiring";

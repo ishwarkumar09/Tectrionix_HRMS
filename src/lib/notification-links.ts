@@ -83,8 +83,14 @@ export function notificationHref(input: {
   if (input.entityType === "issue" && input.entityId && input.projectId) {
     return `/projects/${input.projectId}?issue=${input.entityId}`;
   }
+  if (input.entityType === "project" && input.entityId) {
+    return `/projects/${input.entityId}/chat`;
+  }
   if (input.entityType === "sprint" && input.projectId) {
     return `/projects/${input.projectId}/backlog`;
+  }
+  if (input.entityType === "meeting" && input.entityId && input.projectId) {
+    return `/projects/${input.projectId}/meetings/${input.entityId}`;
   }
   return "/notifications";
 }

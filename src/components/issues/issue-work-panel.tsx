@@ -11,8 +11,8 @@ import {
   toggleIssueWatchAction,
 } from "@/actions/work/foundation";
 import { Button } from "@/components/ui/button";
-import { Field, Select } from "@/components/ui/field";
-import { ISSUE_LINK_TYPES } from "@/lib/project-constants";
+import { Field, Input, Select } from "@/components/ui/field";
+import { DEPENDENCY_KINDS, ISSUE_LINK_TYPES } from "@/lib/project-constants";
 import { issueLinkTypeLabel } from "@/lib/status-labels";
 
 export function IssueWorkPanel({
@@ -41,6 +41,7 @@ export function IssueWorkPanel({
     issueKey: string;
     title: string;
     direction: string;
+    dependencyKind?: string;
   }>;
   linkableIssues: Array<{ id: string; label: string }>;
   collaborators: Array<{ userId: string; name: string }>;
@@ -162,6 +163,7 @@ export function IssueWorkPanel({
               <li key={`${link.id}-${link.direction}`} className="flex items-center justify-between gap-2">
                 <span>
                   {issueLinkTypeLabel(link.linkType)} · {link.issueKey} · {link.title}
+                  {link.dependencyKind ? ` · ${link.dependencyKind.replaceAll("_", " ")}` : ""}
                 </span>
                 {canEdit ? (
                   <Button
@@ -194,11 +196,23 @@ export function IssueWorkPanel({
               </Select>
             </Field>
             <Field label="Issue" htmlFor="link-target">
-              <Select id="link-target" name="targetIssueId" required defaultValue="">
+              <Select id="link-target" name="targetIssueId" defaultValue="">
                 <option value="">Select issue</option>
                 {linkableIssues.map((issue) => (
                   <option key={issue.id} value={issue.id}>
                     {issue.label}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Or issue key" htmlFor="link-target-key" hint="Use a key such as CORE-3, including another project you can view.">
+              <Input id="link-target-key" name="targetIssueKey" />
+            </Field>
+            <Field label="Dependency kind" htmlFor="link-kind">
+              <Select id="link-kind" name="dependencyKind" defaultValue="FINISH_TO_START">
+                {DEPENDENCY_KINDS.map((kind) => (
+                  <option key={kind} value={kind}>
+                    {kind.replaceAll("_", " ")}
                   </option>
                 ))}
               </Select>
