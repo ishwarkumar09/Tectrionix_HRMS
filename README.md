@@ -36,6 +36,8 @@ npm run db:seed
 
 4. Open [http://localhost:3000](http://localhost:3000) and sign in as `ishwar.tectrionix@gmail.com`.
 
+To run on another port, set `PORT` in `.env` or `.env.local`, then update `BETTER_AUTH_URL` and `NEXT_PUBLIC_APP_URL` to the same port. `npm run dev` and `npm run start` read `PORT` from those files.
+
 ## Database commands
 
 Run these from the project root after `DATABASE_URL` is set in `.env.local`.

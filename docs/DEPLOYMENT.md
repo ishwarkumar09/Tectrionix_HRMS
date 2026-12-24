@@ -10,6 +10,7 @@ Required:
 - `BETTER_AUTH_SECRET` — at least 32 characters
 - `BETTER_AUTH_URL` — public app URL used by Better Auth
 - `NEXT_PUBLIC_APP_URL` — public browser URL
+- `PORT` — HTTP port for `npm run start`. Default `3000`.
 
 Development seed:
 
@@ -31,7 +32,7 @@ Never put server secrets in `NEXT_PUBLIC_*` variables. Never commit `.env.local`
 4. Apply migrations with `npm run db:migrate`. This creates the database named in `DATABASE_URL` if it does not exist yet.
 5. Seed the admin account with `npm run db:seed`.
 6. Build with `npm run build`.
-7. Start with `npm run start`.
+7. Start with `npm run start`. Set `PORT` in `.env` to choose the listen port.
 
 Confirm these organization decisions before using attendance or leave data operationally: timezone, leave year, half-day policy, checkout with a running timer, and correction approvers. Defaults are listed in `PROJECT_SPEC.md` section 21.
 
