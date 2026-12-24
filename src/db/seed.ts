@@ -1,5 +1,5 @@
 import { config } from "dotenv";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { hashPassword } from "better-auth/crypto";
 
 config({ path: ".env.local" });
@@ -32,6 +32,15 @@ async function seed() {
 
   if (adminPassword.length < 8) {
     throw new Error("SEED_ADMIN_PASSWORD must be at least 8 characters.");
+  }
+
+  const schemaReady = (await db.execute(
+    sql`select to_regclass('public.permissions') as permissions`,
+  )) as unknown as { permissions: string | null }[];
+  if (!schemaReady[0]?.permissions) {
+    throw new Error(
+      "Database tables are missing. Run npm run db:migrate before npm run db:seed.",
+    );
   }
 
   await db.transaction(async (tx) => {

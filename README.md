@@ -17,14 +17,7 @@ Internal project and sprint planning system for issues, backlog, sprint planning
 DATABASE_URL=postgresql://postgres:YOUR_PASSWORD@localhost:5434/tectrionix_hrms
 ```
 
-3. Create the database:
-
-```powershell
-$env:PGPASSWORD = "YOUR_PASSWORD"
-psql -h localhost -p 5434 -U postgres -d postgres -c "CREATE DATABASE tectrionix_hrms;"
-```
-
-4. Install dependencies, migrate, and seed:
+3. Install dependencies, migrate, and seed. `npm run db:migrate` creates the `tectrionix_hrms` database if it does not exist yet:
 
 ```powershell
 npm install
@@ -33,7 +26,15 @@ npm run db:seed
 npm run dev
 ```
 
-5. Open [http://localhost:3000](http://localhost:3000) and sign in as `ishwar.tectrionix@gmail.com`.
+On Ubuntu, the same commands apply after PostgreSQL is running and `DATABASE_URL` is set:
+
+```bash
+npm install
+npm run db:migrate
+npm run db:seed
+```
+
+4. Open [http://localhost:3000](http://localhost:3000) and sign in as `ishwar.tectrionix@gmail.com`.
 
 ## Database commands
 
