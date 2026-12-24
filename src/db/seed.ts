@@ -22,16 +22,16 @@ async function seed() {
 
   const adminEmail = process.env.SEED_ADMIN_EMAIL;
   const adminPassword = process.env.SEED_ADMIN_PASSWORD;
-  const adminName = process.env.SEED_ADMIN_NAME ?? "Super Admin";
+  const adminName = process.env.SEED_ADMIN_NAME ?? "Ishwar";
 
   if (!adminEmail || !adminPassword) {
     throw new Error(
-      "SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD are required to seed the initial admin.",
+      "SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD are required to seed the admin.",
     );
   }
 
-  if (adminPassword.length < 12) {
-    throw new Error("SEED_ADMIN_PASSWORD must be at least 12 characters.");
+  if (adminPassword.length < 8) {
+    throw new Error("SEED_ADMIN_PASSWORD must be at least 8 characters.");
   }
 
   await db.transaction(async (tx) => {
@@ -80,44 +80,6 @@ async function seed() {
       }
     }
 
-    const { legalEntities, offices } = await import("./schema");
-    const existingEntity = await tx.select({ id: legalEntities.id }).from(legalEntities).limit(1);
-    if (existingEntity.length === 0) {
-      const [entity] = await tx
-        .insert(legalEntities)
-        .values({
-          name: "Tectrionix",
-          code: "TEC",
-          country: "IN",
-        })
-        .returning({ id: legalEntities.id });
-      await tx.insert(offices).values({
-        name: "Head Office",
-        code: "HQ",
-        legalEntityId: entity.id,
-        city: "Ahmedabad",
-        country: "IN",
-        timezone: "Asia/Kolkata",
-      });
-    }
-
-    const { attendancePolicies } = await import("./schema");
-    const existingPolicy = await tx
-      .select({ id: attendancePolicies.id })
-      .from(attendancePolicies)
-      .limit(1);
-    if (existingPolicy.length === 0) {
-      await tx.insert(attendancePolicies).values({
-        name: "Default",
-        timezone: "Asia/Kolkata",
-        workStartTime: "09:30:00",
-        workEndTime: "18:30:00",
-        gracePeriodMinutes: 15,
-        requiredWorkMinutes: 480,
-        isDefault: true,
-      });
-    }
-
     const existingSettings = await tx.select().from(organizationSettings).limit(1);
     if (existingSettings.length === 0) {
       await tx.insert(organizationSettings).values({
@@ -128,28 +90,7 @@ async function seed() {
       });
     }
 
-    const { projectTemplates, workItemTypes } = await import("./schema");
-    const { DEFAULT_PROJECT_TEMPLATES, DEFAULT_WORK_ITEM_TYPES } = await import(
-      "../lib/project-constants"
-    );
-    for (const type of DEFAULT_WORK_ITEM_TYPES) {
-      await tx
-        .insert(workItemTypes)
-        .values({
-          key: type.key,
-          name: type.name,
-          category: type.category,
-          defaultPriority: type.defaultPriority,
-        })
-        .onConflictDoNothing({ target: workItemTypes.key });
-    }
-    for (const template of DEFAULT_PROJECT_TEMPLATES) {
-      await tx
-        .insert(projectTemplates)
-        .values(template)
-        .onConflictDoNothing({ target: projectTemplates.key });
-    }
-
+    const passwordHash = await hashPassword(adminPassword);
     const [existingAdmin] = await tx
       .select()
       .from(user)
@@ -175,8 +116,37 @@ async function seed() {
         accountId: createdAdmin.id,
         providerId: "credential",
         userId: createdAdmin.id,
-        password: await hashPassword(adminPassword),
+        password: passwordHash,
       });
+    } else {
+      await tx
+        .update(user)
+        .set({
+          name: adminName,
+          emailVerified: true,
+          status: "ACTIVE",
+        })
+        .where(eq(user.id, existingAdmin.id));
+
+      const [existingAccount] = await tx
+        .select({ id: account.id })
+        .from(account)
+        .where(eq(account.userId, existingAdmin.id))
+        .limit(1);
+
+      if (existingAccount) {
+        await tx
+          .update(account)
+          .set({ password: passwordHash })
+          .where(eq(account.id, existingAccount.id));
+      } else {
+        await tx.insert(account).values({
+          accountId: existingAdmin.id,
+          providerId: "credential",
+          userId: existingAdmin.id,
+          password: passwordHash,
+        });
+      }
     }
 
     const superAdminRoleId = roleByKey.get("SUPER_ADMIN");
@@ -200,7 +170,7 @@ async function seed() {
 
     if (!existingEmployee) {
       const nameParts = adminName.trim().split(/\s+/);
-      const firstName = nameParts[0] ?? "Super";
+      const firstName = nameParts[0] ?? "Ishwar";
       const lastName = nameParts.slice(1).join(" ") || "Admin";
 
       await tx.insert(employees).values({
@@ -215,11 +185,7 @@ async function seed() {
         workLocation: "OFFICE",
       });
     }
-
   });
-
-  const { ensureLeaveCatalog } = await import("../services/leave");
-  await ensureLeaveCatalog();
 
   console.log(`Seed complete. Admin login: ${adminEmail}`);
 }

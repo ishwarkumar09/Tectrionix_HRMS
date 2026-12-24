@@ -14,9 +14,8 @@ Required:
 Development seed:
 
 - `SEED_ADMIN_EMAIL`
-- `SEED_ADMIN_PASSWORD` — at least 12 characters
+- `SEED_ADMIN_PASSWORD` — at least 8 characters
 - `SEED_ADMIN_NAME`
-- `SEED_DEMO_PASSWORD` — optional; used only when `NODE_ENV` is not `production`
 
 Optional scheduler:
 
@@ -30,7 +29,7 @@ Never put server secrets in `NEXT_PUBLIC_*` variables. Never commit `.env.local`
 2. Set the required environment variables on the host.
 3. Install dependencies with `npm ci`.
 4. Apply migrations with `npm run db:migrate`.
-5. Seed the first Super Admin with `npm run db:seed`. Demo users are created only outside production.
+5. Seed the admin account with `npm run db:seed`.
 6. Build with `npm run build`.
 7. Start with `npm run start`.
 
@@ -92,4 +91,4 @@ pg_restore --dbname=postgresql://USER@localhost:5432/tectrionix_hrms_restore tec
 
 ## Production seed rules
 
-`npm run db:seed` can create the first Super Admin from environment variables. It skips demo users, demo attendance, and demo leave whenever `NODE_ENV=production`. Do not reuse development passwords in production.
+`npm run db:seed` creates the admin account from environment variables. Do not reuse development passwords in production.

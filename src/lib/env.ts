@@ -8,9 +8,8 @@ const envSchema = z.object({
   BETTER_AUTH_URL: z.string().url("BETTER_AUTH_URL must be a valid URL"),
   NEXT_PUBLIC_APP_URL: z.string().url("NEXT_PUBLIC_APP_URL must be a valid URL"),
   SEED_ADMIN_EMAIL: z.string().email().optional(),
-  SEED_ADMIN_PASSWORD: z.string().min(12).optional(),
+  SEED_ADMIN_PASSWORD: z.string().min(8).optional(),
   SEED_ADMIN_NAME: z.string().min(1).optional(),
-  SEED_DEMO_PASSWORD: z.string().min(12).optional(),
   CRON_SECRET: z.string().min(16).optional(),
   SMTP_HOST: z.string().min(1).optional(),
   SMTP_PORT: z
@@ -46,7 +45,6 @@ function readEnv(): Env {
     SEED_ADMIN_EMAIL: process.env.SEED_ADMIN_EMAIL,
     SEED_ADMIN_PASSWORD: process.env.SEED_ADMIN_PASSWORD,
     SEED_ADMIN_NAME: process.env.SEED_ADMIN_NAME,
-    SEED_DEMO_PASSWORD: process.env.SEED_DEMO_PASSWORD,
     CRON_SECRET: process.env.CRON_SECRET,
     SMTP_HOST: process.env.SMTP_HOST || undefined,
     SMTP_PORT: process.env.SMTP_PORT || undefined,

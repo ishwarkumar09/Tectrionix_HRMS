@@ -33,7 +33,7 @@ npm run db:seed
 npm run dev
 ```
 
-5. Open [http://localhost:3000](http://localhost:3000) and sign in with the seeded admin account from `.env.local`.
+5. Open [http://localhost:3000](http://localhost:3000) and sign in as `ishwar.tectrionix@gmail.com`.
 
 ## Database commands
 
@@ -46,7 +46,7 @@ npm run db:generate
 # Apply pending migrations
 npm run db:migrate
 
-# Seed roles, permissions, organization settings, and the initial admin
+# Seed roles, permissions, organization settings, and the admin account
 npm run db:seed
 ```
 
@@ -67,7 +67,7 @@ psql -h localhost -p 5434 -U postgres -d tectrionix_hrms -c "\dt"
 - `npm test` — unit tests
 - `npm run db:generate` — generate a Drizzle migration
 - `npm run db:migrate` — apply migrations
-- `npm run db:seed` — seed roles, permissions, organization settings, and the initial admin
+- `npm run db:seed` — seed roles, permissions, organization settings, and the admin account
 - `npm run build` — production build
 
 ## Email notifications
