@@ -14,7 +14,6 @@ import {
   listEmployeeCodes,
   listManagerLinks,
 } from "@/db/queries/employees";
-import { assignDefaultAttendancePolicy } from "@/lib/assign-attendance-policy";
 import { writeAuditLog } from "@/lib/audit";
 import { nextEmployeeCode } from "@/lib/employee-code";
 import {
@@ -24,7 +23,6 @@ import {
 import { wouldCreateManagerCycle } from "@/lib/manager-hierarchy";
 import { generateTemporaryPassword } from "@/lib/temporary-password";
 import type { EmployeeWriteInput } from "@/lib/validators/employees";
-import { ensureLeaveBalancesForEmployee } from "@/services/leave/balances";
 import { writeEmploymentHistory } from "@/services/employees/history";
 
 export async function assertManagerAssignment(
@@ -54,6 +52,7 @@ export async function createEmployeeRecord(input: {
   actorId: string;
   data: EmployeeWriteInput;
   historyNote?: string;
+  password?: string;
 }) {
   const managerError = await assertManagerAssignment(null, input.data.managerId);
   if (managerError) {
@@ -78,7 +77,7 @@ export async function createEmployeeRecord(input: {
 
   const employeeCode =
     input.data.employeeCode || nextEmployeeCode(await listEmployeeCodes());
-  const temporaryPassword = generateTemporaryPassword();
+  const temporaryPassword = input.password ?? generateTemporaryPassword();
   const displayName = employeeDisplayName(input.data);
   const loginAllowed = isLoginAllowedStatus(input.data.employmentStatus);
 
@@ -184,9 +183,6 @@ export async function createEmployeeRecord(input: {
     return createdEmployee;
   });
 
-  await assignDefaultAttendancePolicy(created.id, input.data.joiningDate);
-  await ensureLeaveBalancesForEmployee(created.id);
-
   await writeAuditLog({
     actorId: input.actorId,
     action: "employee.created",
@@ -199,5 +195,9 @@ export async function createEmployeeRecord(input: {
     },
   });
 
-  return { id: created.id, temporaryPassword, employeeCode };
+  return {
+    id: created.id,
+    temporaryPassword: input.password ? null : temporaryPassword,
+    employeeCode,
+  };
 }

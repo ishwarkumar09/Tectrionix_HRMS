@@ -14,8 +14,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Tectrionix HRMS",
-  description: "Company work management platform for people, attendance, leave, and projects.",
+  title: "Tectrionix Projects",
+  description: "Project and sprint planning.",
 };
 
 const themeInitScript = `

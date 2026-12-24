@@ -1,5 +1,5 @@
 import { clientKeyFromRequest, consumeRateLimit, rateLimitResponse } from "@/lib/rate-limit";
-import { runAutomationJobs } from "@/services/automation/jobs";
+import { runNotificationReminders } from "@/services/notifications/reminders";
 
 export async function POST(request: Request) {
   const limited = consumeRateLimit(clientKeyFromRequest(request, "reminders"), 10, 60_000);
@@ -11,6 +11,6 @@ export async function POST(request: Request) {
   if (!secret || provided !== `Bearer ${secret}`) {
     return new Response("Unauthorized", { status: 401 });
   }
-  const result = await runAutomationJobs();
-  return Response.json({ ok: true, ...result });
+  await runNotificationReminders();
+  return Response.json({ ok: true });
 }

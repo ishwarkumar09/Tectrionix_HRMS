@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect } from "react";
-import { recordClientErrorAction } from "@/actions/readiness/errors";
 import { Button } from "@/components/ui/button";
 
 export default function AppError({
@@ -12,11 +11,7 @@ export default function AppError({
   retry: () => void;
 }) {
   useEffect(() => {
-    void recordClientErrorAction({
-      digest: error.digest,
-      message: error.message,
-      path: window.location.pathname,
-    });
+    console.error(error);
   }, [error]);
 
   return (

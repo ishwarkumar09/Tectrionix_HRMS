@@ -7,6 +7,7 @@ import { issueComments, issues, projects } from "@/db/schema";
 import { getProjectHierarchySnapshot } from "@/db/queries/issue-hierarchy";
 import { getIssueCommentById } from "@/db/queries/collaboration";
 import {
+  ensureProjectMember,
   getIssueById,
   getProjectById,
   getProjectMembership,
@@ -16,7 +17,7 @@ import {
 } from "@/db/queries/projects";
 import { getSprintById } from "@/db/queries/sprints";
 import { fail, ok, type ActionResult } from "@/lib/action-result";
-import { getLocalWorkDate } from "@/lib/attendance-dates";
+import { getLocalWorkDate } from "@/lib/dates";
 import { writeAuditLog } from "@/lib/audit";
 import { getOrganizationTimezone } from "@/lib/organization";
 import { requireAuth } from "@/lib/permissions";
@@ -29,10 +30,12 @@ import {
   canUpdateIssue,
 } from "@/lib/project-access";
 import { formatIssueKey, nextIssueRank } from "@/lib/project-constants";
+import { changedIssueFields } from "@/lib/issue-change-summary";
 import {
   notifyIssueAssigned,
   notifyIssueCommented,
   notifyIssueStatusChanged,
+  notifyIssueUpdated,
 } from "@/services/notifications/events";
 import {
   IncompleteDescendantsError,
@@ -241,27 +244,17 @@ export async function createIssueAction(
       entityId: created.issue.id,
       afterData: { ...parsed.data, issueKey: created.issue.issueKey },
     });
+    if (parsed.data.assigneeId) {
+      await ensureProjectMember(project.id, parsed.data.assigneeId, actor.id);
+    }
     await notifyIssueAssigned({
       actorId: actor.id,
+      actorName: actor.name,
       issueId: created.issue.id,
+      projectId: project.id,
       issueKey: created.issue.issueKey,
       title: parsed.data.title,
       assigneeId: parsed.data.assigneeId ?? null,
-    });
-    const { dispatchProjectWorkflow } = await import("@/services/automation/engine");
-    await dispatchProjectWorkflow({
-      trigger: "issue.created",
-      projectId: project.id,
-      entityType: "issue",
-      entityId: created.issue.id,
-      actorUserId: actor.id,
-      payload: {
-        issueKey: created.issue.issueKey,
-        type: parsed.data.type,
-        priority: parsed.data.priority,
-        status: status.name,
-        assigneeId: parsed.data.assigneeId ?? "",
-      },
     });
     revalidateIssue(project.id);
     return ok(created.issue);
@@ -436,9 +429,14 @@ export async function updateIssueAction(
       },
     });
     if ((parsed.data.assigneeId ?? null) !== issue.assigneeId) {
+      if (parsed.data.assigneeId) {
+        await ensureProjectMember(issue.projectId, parsed.data.assigneeId, actor.id);
+      }
       await notifyIssueAssigned({
         actorId: actor.id,
+        actorName: actor.name,
         issueId: issue.id,
+        projectId: issue.projectId,
         issueKey: issue.issueKey,
         title: parsed.data.title,
         assigneeId: parsed.data.assigneeId ?? null,
@@ -480,59 +478,58 @@ export async function updateIssueAction(
     }
     await notifyIssueStatusChanged({
       actorId: actor.id,
+      actorName: actor.name,
       issueId: issue.id,
+      projectId: issue.projectId,
       issueKey: issue.issueKey,
       title: parsed.data.title,
       assigneeId: parsed.data.assigneeId ?? issue.assigneeId,
       reporterId: issue.reporterId,
       fromStatusId: issue.statusId,
       toStatusId: parsed.data.statusId,
+      fromStatusName: currentStatus.name,
       toStatusName: status.name,
     });
-    const { dispatchProjectWorkflow } = await import("@/services/automation/engine");
-    await dispatchProjectWorkflow({
-      trigger: "issue.updated",
+    await notifyIssueUpdated({
+      actorId: actor.id,
+      actorName: actor.name,
+      issueId: issue.id,
       projectId: issue.projectId,
-      entityType: "issue",
-      entityId: issue.id,
-      actorUserId: actor.id,
-      payload: {
-        issueKey: issue.issueKey,
-        status: status.name,
-        priority: parsed.data.priority,
-        assigneeId: parsed.data.assigneeId ?? "",
-      },
+      issueKey: issue.issueKey,
+      title: parsed.data.title,
+      assigneeId: parsed.data.assigneeId ?? issue.assigneeId,
+      reporterId: issue.reporterId,
+      fields: changedIssueFields(
+        {
+          title: issue.title,
+          description: issue.description,
+          type: issue.type,
+          priority: issue.priority,
+          statusId: issue.statusId,
+          parentId: issue.parentId,
+          assigneeId: issue.assigneeId,
+          storyPoints: issue.storyPoints,
+          estimateMinutes: issue.estimateMinutes,
+          remainingEstimateMinutes: issue.remainingEstimateMinutes,
+          startDate: issue.startDate,
+          dueDate: issue.dueDate,
+        },
+        {
+          title: parsed.data.title,
+          description: parsed.data.description,
+          type: parsed.data.type,
+          priority: parsed.data.priority,
+          statusId: parsed.data.statusId,
+          parentId: nextParentId,
+          assigneeId: parsed.data.assigneeId ?? null,
+          storyPoints: parsed.data.storyPoints,
+          estimateMinutes: parsed.data.estimateMinutes,
+          remainingEstimateMinutes: parsed.data.remainingEstimateMinutes,
+          startDate: parsed.data.startDate,
+          dueDate: parsed.data.dueDate,
+        },
+      ),
     });
-    if (parsed.data.statusId !== issue.statusId) {
-      await dispatchProjectWorkflow({
-        trigger: "issue.status_changed",
-        projectId: issue.projectId,
-        entityType: "issue",
-        entityId: issue.id,
-        actorUserId: actor.id,
-        payload: { issueKey: issue.issueKey, status: status.name },
-      });
-    }
-    if ((parsed.data.assigneeId ?? null) !== issue.assigneeId) {
-      await dispatchProjectWorkflow({
-        trigger: "issue.assigned",
-        projectId: issue.projectId,
-        entityType: "issue",
-        entityId: issue.id,
-        actorUserId: actor.id,
-        payload: { issueKey: issue.issueKey, assigneeId: parsed.data.assigneeId ?? "" },
-      });
-    }
-    if (parsed.data.priority !== issue.priority) {
-      await dispatchProjectWorkflow({
-        trigger: "issue.priority_changed",
-        projectId: issue.projectId,
-        entityType: "issue",
-        entityId: issue.id,
-        actorUserId: actor.id,
-        payload: { issueKey: issue.issueKey, priority: parsed.data.priority },
-      });
-    }
     revalidateIssue(issue.projectId);
     return ok({ id: issue.id });
   } catch (error) {
@@ -733,23 +730,17 @@ export async function setIssueStatusAction(input: {
     });
     await notifyIssueStatusChanged({
       actorId: actor.id,
+      actorName: actor.name,
       issueId: issue.id,
+      projectId: issue.projectId,
       issueKey: issue.issueKey,
       title: issue.title,
       assigneeId: issue.assigneeId,
       reporterId: issue.reporterId,
       fromStatusId: issue.statusId,
       toStatusId: status.id,
+      fromStatusName: currentStatus.name,
       toStatusName: status.name,
-    });
-    const { dispatchProjectWorkflow } = await import("@/services/automation/engine");
-    await dispatchProjectWorkflow({
-      trigger: "issue.status_changed",
-      projectId: issue.projectId,
-      entityType: "issue",
-      entityId: issue.id,
-      actorUserId: actor.id,
-      payload: { issueKey: issue.issueKey, status: status.name },
     });
     revalidateIssue(issue.projectId);
     return ok({ id: issue.id });
@@ -776,6 +767,9 @@ export async function setIssueAssigneeAction(input: {
       .update(issues)
       .set({ assigneeId: nextAssigneeId, updatedAt: new Date() })
       .where(eq(issues.id, issue.id));
+    if (nextAssigneeId) {
+      await ensureProjectMember(issue.projectId, nextAssigneeId, actor.id);
+    }
     await writeActivityLog({
       issueId: issue.id,
       actorId: actor.id,
@@ -794,19 +788,12 @@ export async function setIssueAssigneeAction(input: {
     });
     await notifyIssueAssigned({
       actorId: actor.id,
+      actorName: actor.name,
       issueId: issue.id,
+      projectId: issue.projectId,
       issueKey: issue.issueKey,
       title: issue.title,
       assigneeId: nextAssigneeId,
-    });
-    const { dispatchProjectWorkflow } = await import("@/services/automation/engine");
-    await dispatchProjectWorkflow({
-      trigger: "issue.assigned",
-      projectId: issue.projectId,
-      entityType: "issue",
-      entityId: issue.id,
-      actorUserId: actor.id,
-      payload: { issueKey: issue.issueKey, assigneeId: nextAssigneeId ?? "" },
     });
     revalidateIssue(issue.projectId);
     return ok({ id: issue.id });
@@ -926,15 +913,6 @@ export async function addIssueCommentAction(
       issueKey: issue.issueKey,
       body: parsed.data.body,
       skipUserIds: [issue.assigneeId, issue.reporterId].filter((id): id is string => Boolean(id)),
-    });
-    const { dispatchProjectWorkflow } = await import("@/services/automation/engine");
-    await dispatchProjectWorkflow({
-      trigger: "comment.added",
-      projectId: issue.projectId,
-      entityType: "issue",
-      entityId: issue.id,
-      actorUserId: actor.id,
-      payload: { issueKey: issue.issueKey, commentId: created.id },
     });
     revalidateIssue(issue.projectId);
     return ok({ id: created.id });

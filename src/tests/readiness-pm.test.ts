@@ -19,11 +19,11 @@ describe("phase 8 project readiness", () => {
     expect(shortcutHref("b", `/projects/${projectId}`)).toBe(`/projects/${projectId}/backlog`);
     expect(shortcutHref("s", `/projects/${projectId}/planning`)).toBe(`/projects/${projectId}/board`);
     expect(shortcutHref("p", `/projects/${projectId}`)).toBe("/projects");
-    expect(shortcutHref("b", "/leave")).toBe("/projects");
+    expect(shortcutHref("b", "/projects")).toBe("/projects");
   });
 
-  it("rate-limits calendar oauth starts", () => {
-    const key = `calendar-oauth-${Date.now()}`;
+  it("rate-limits repeated reminder job starts", () => {
+    const key = `reminders-${Date.now()}`;
     expect(consumeRateLimit(key, 1, 60_000).allowed).toBe(true);
     expect(consumeRateLimit(key, 1, 60_000).allowed).toBe(false);
   });

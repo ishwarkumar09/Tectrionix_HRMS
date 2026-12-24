@@ -1,8 +1,6 @@
-# Tectrionix HRMS
+# Tectrionix Projects
 
-Internal company work management platform for people, attendance, leave, projects, and time tracking.
-
-This repository implements `PROJECT_SPEC.md` through notifications, reports, hardening, and development demo seed data. Completed work includes foundation, authentication, the application shell, HRMS employee records, attendance, leave management, project/issue management, backlog/sprint planning, the active sprint board with standup, task time tracking, in-app notifications, and role-scoped reports.
+Internal project and sprint planning system for issues, backlog, sprint planning, boards, standup, and capacity.
 
 ## Requirements
 
@@ -48,13 +46,11 @@ npm run db:generate
 # Apply pending migrations
 npm run db:migrate
 
-# Seed roles, permissions, organization settings, the initial admin, attendance policy, leave types, holidays, and development demo data
+# Seed roles, permissions, organization settings, and the initial admin
 npm run db:seed
 ```
 
-`npm run db:seed` is safe to re-run. It skips records that already exist. Demo users and sample attendance/leave records are created only outside production. See `docs/DEPLOYMENT.md` for environment variables, backup, restore, and migration steps.
-
-Metric definitions for reports live in `src/lib/report-metrics.ts`.
+`npm run db:seed` is safe to re-run. It skips records that already exist.
 
 To confirm the database is reachable:
 
@@ -71,7 +67,24 @@ psql -h localhost -p 5434 -U postgres -d tectrionix_hrms -c "\dt"
 - `npm test` — unit tests
 - `npm run db:generate` — generate a Drizzle migration
 - `npm run db:migrate` — apply migrations
-- `npm run db:seed` — seed roles, permissions, organization settings, the initial admin, attendance policy, leave types, holidays, and development demo data
+- `npm run db:seed` — seed roles, permissions, organization settings, and the initial admin
 - `npm run build` — production build
+
+## Email notifications
+
+Ticket updates and stage changes email the assignee, reporter, and watchers. Open **Notifications** to turn email on or off and to see the outbox.
+
+To deliver mail, set these in `.env.local`:
+
+```env
+SMTP_HOST=smtp.example.com
+SMTP_PORT=587
+SMTP_USER=
+SMTP_PASS=
+SMTP_FROM=noreply@example.com
+SMTP_SECURE=false
+```
+
+If SMTP is not configured, emails are still created and shown as Saved.
 
 Never commit `.env.local` or production credentials.

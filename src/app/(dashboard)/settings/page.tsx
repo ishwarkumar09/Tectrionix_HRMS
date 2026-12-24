@@ -9,6 +9,7 @@ import {
   getOrganizationTimezone,
   listSupportedTimeZones,
 } from "@/lib/organization";
+import { WEEK_START_OPTIONS } from "@/lib/organization-format";
 import { requirePageAccess } from "@/lib/page-access";
 
 async function SettingsContent() {
@@ -53,18 +54,31 @@ async function SettingsContent() {
     <section className="space-y-6">
       <PageHeader
         title="Organization settings"
-        description={`Dates, times, and week start follow ${timezone}. These settings apply across attendance, leave, reports, and project work.`}
+        description={`Dates, times, and week start follow ${timezone}. These settings apply across project and sprint planning.`}
+        actions={
+          <OrganizationSettingsForm
+            key={`${settings.organizationName}-${settings.timezone}-${dateFormat}-${settings.weekStartsOn}-${settings.auditRetentionDays}-${settings.documentRetentionDays}`}
+            organizationName={settings.organizationName}
+            timezone={settings.timezone}
+            dateFormat={dateFormat}
+            weekStartsOn={settings.weekStartsOn}
+            auditRetentionDays={settings.auditRetentionDays}
+            documentRetentionDays={settings.documentRetentionDays}
+            timeZones={listSupportedTimeZones([settings.timezone])}
+          />
+        }
       />
-      <OrganizationSettingsForm
-        key={`${settings.organizationName}-${settings.timezone}-${dateFormat}-${settings.weekStartsOn}-${settings.auditRetentionDays}-${settings.documentRetentionDays}`}
-        organizationName={settings.organizationName}
-        timezone={settings.timezone}
-        dateFormat={dateFormat}
-        weekStartsOn={settings.weekStartsOn}
-        auditRetentionDays={settings.auditRetentionDays}
-        documentRetentionDays={settings.documentRetentionDays}
-        timeZones={listSupportedTimeZones([settings.timezone])}
-      />
+      <article className="max-w-2xl space-y-3 rounded-2xl border border-border bg-card p-5 text-sm">
+        <p><span className="text-muted-foreground">Organization name:</span> {settings.organizationName}</p>
+        <p><span className="text-muted-foreground">Timezone:</span> {settings.timezone}</p>
+        <p><span className="text-muted-foreground">Date format:</span> {dateFormat}</p>
+        <p>
+          <span className="text-muted-foreground">Week starts on:</span>{" "}
+          {WEEK_START_OPTIONS.find((option) => option.value === settings.weekStartsOn)?.label ?? "Monday"}
+        </p>
+        <p><span className="text-muted-foreground">Audit retention:</span> {settings.auditRetentionDays} days</p>
+        <p><span className="text-muted-foreground">Document retention:</span> {settings.documentRetentionDays} days</p>
+      </article>
     </section>
   );
 }

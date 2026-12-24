@@ -89,32 +89,14 @@ export function workingDates(input: {
   );
 }
 
-export function countLeaveDays(input: {
-  workingDates: string[];
-  leaveRanges: Array<{ startDate: string; endDate: string; isHalfDay?: boolean }>;
-}) {
-  let days = 0;
-  for (const date of input.workingDates) {
-    for (const leave of input.leaveRanges) {
-      if (date >= leave.startDate && date <= leave.endDate) {
-        days += leave.isHalfDay ? 0.5 : 1;
-        break;
-      }
-    }
-  }
-  return days;
-}
-
 export function memberCapacityHours(input: {
   workingDayCount: number;
-  leaveDays: number;
   dailyHours: number;
   employmentType?: string | null;
 }) {
-  const availableDays = Math.max(0, input.workingDayCount - input.leaveDays);
   const dailyHours =
     input.employmentType === "PART_TIME" ? input.dailyHours / 2 : input.dailyHours;
-  return Math.round(availableDays * dailyHours * 10) / 10;
+  return Math.round(input.workingDayCount * dailyHours * 10) / 10;
 }
 
 export function sprintDatesAreComplete(startDate: string | null, endDate: string | null) {

@@ -15,7 +15,6 @@ import {
   projectRecentViews,
   projectTemplates,
   projects,
-  timeEntries,
   user,
   workflowStatuses,
   workflowTransitions,
@@ -68,10 +67,19 @@ export async function listPortfolioProjects(input: {
     })
     .from(projectMembers)
     .where(eq(projectMembers.userId, input.user.id));
+  const assignedProjects = await db
+    .selectDistinct({ projectId: issues.projectId })
+    .from(issues)
+    .where(eq(issues.assigneeId, input.user.id));
   const membershipByProject = new Map(
     memberships.map((row) => [row.projectId, row.role as ProjectRole]),
   );
-  const memberProjectIds = memberships.map((row) => row.projectId);
+  const memberProjectIds = [
+    ...new Set([
+      ...memberships.map((row) => row.projectId),
+      ...assignedProjects.map((row) => row.projectId),
+    ]),
+  ];
 
   const conditions = [];
   if (input.scope === "archived") {
@@ -394,14 +402,6 @@ export async function getProjectOverviewMetrics(projectId: string, today: string
       row.statusCategory !== "DONE" && row.dueDate !== null && row.dueDate < today,
   ).length;
 
-  const [timeRow] = await db
-    .select({
-      minutes: sql<number>`coalesce(sum(${timeEntries.durationMinutes}), 0)::int`,
-    })
-    .from(timeEntries)
-    .innerJoin(issues, eq(timeEntries.issueId, issues.id))
-    .where(and(eq(issues.projectId, projectId), eq(timeEntries.status, "COMPLETED")));
-
   return {
     totalWork,
     completedWork,
@@ -409,7 +409,6 @@ export async function getProjectOverviewMetrics(projectId: string, today: string
     inProgressWork,
     blockedWork,
     overdueWork,
-    loggedMinutes: timeRow?.minutes ?? 0,
     issueRows,
   };
 }

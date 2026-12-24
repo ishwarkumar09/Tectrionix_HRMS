@@ -10,7 +10,7 @@ type DialogProps = {
   description?: string;
   children: React.ReactNode;
   onClose: () => void;
-  size?: "md" | "lg";
+  size?: "md" | "lg" | "xl";
 };
 
 export function Dialog({
@@ -91,7 +91,7 @@ export function Dialog({
         aria-labelledby={titleId}
         aria-describedby={description ? descriptionId : undefined}
         className={`dialog-panel relative z-10 flex max-h-[90vh] w-full flex-col rounded-2xl border border-border bg-card p-5 shadow-lg ${
-          size === "lg" ? "max-w-2xl" : "max-w-lg"
+          size === "xl" ? "max-w-3xl" : size === "lg" ? "max-w-2xl" : "max-w-lg"
         }`}
       >
         <div className="mb-4 flex items-start justify-between gap-4">

@@ -5,6 +5,7 @@ import {
   employees,
   issueComments,
   issues,
+  projectMemberHistory,
   projectMembers,
   projects,
   user,
@@ -12,38 +13,45 @@ import {
 } from "@/db/schema";
 import type { ProjectRole } from "@/lib/project-constants";
 
+const projectListColumns = {
+  id: projects.id,
+  name: projects.name,
+  key: projects.key,
+  description: projects.description,
+  leadId: projects.leadId,
+  archivedAt: projects.archivedAt,
+  leadName: user.name,
+};
+
 export async function listProjectsForUser(userId: string, includeAll: boolean) {
   if (includeAll) {
     return db
-      .select({
-        id: projects.id,
-        name: projects.name,
-        key: projects.key,
-        description: projects.description,
-        leadId: projects.leadId,
-        archivedAt: projects.archivedAt,
-        leadName: user.name,
-      })
+      .select(projectListColumns)
       .from(projects)
       .leftJoin(user, eq(projects.leadId, user.id))
       .where(isNull(projects.archivedAt))
       .orderBy(asc(projects.name));
   }
 
+  const memberProjectIds = db
+    .select({ id: projectMembers.projectId })
+    .from(projectMembers)
+    .where(eq(projectMembers.userId, userId));
+  const assignedProjectIds = db
+    .select({ id: issues.projectId })
+    .from(issues)
+    .where(eq(issues.assigneeId, userId));
+
   return db
-    .select({
-      id: projects.id,
-      name: projects.name,
-      key: projects.key,
-      description: projects.description,
-      leadId: projects.leadId,
-      archivedAt: projects.archivedAt,
-      leadName: user.name,
-    })
+    .select(projectListColumns)
     .from(projects)
-    .innerJoin(projectMembers, eq(projectMembers.projectId, projects.id))
     .leftJoin(user, eq(projects.leadId, user.id))
-    .where(and(eq(projectMembers.userId, userId), isNull(projects.archivedAt)))
+    .where(
+      and(
+        isNull(projects.archivedAt),
+        or(inArray(projects.id, memberProjectIds), inArray(projects.id, assignedProjectIds)),
+      ),
+    )
     .orderBy(asc(projects.name));
 }
 
@@ -52,7 +60,7 @@ export async function getProjectById(id: string) {
   return row ?? null;
 }
 
-export async function getProjectMembership(projectId: string, userId: string) {
+async function readProjectMembership(projectId: string, userId: string) {
   const [row] = await db
     .select()
     .from(projectMembers)
@@ -61,6 +69,58 @@ export async function getProjectMembership(projectId: string, userId: string) {
     )
     .limit(1);
   return row ? { ...row, role: row.role as ProjectRole } : null;
+}
+
+export async function userHasAssignedIssue(projectId: string, userId: string) {
+  const [row] = await db
+    .select({ id: issues.id })
+    .from(issues)
+    .where(and(eq(issues.projectId, projectId), eq(issues.assigneeId, userId)))
+    .limit(1);
+  return Boolean(row);
+}
+
+export async function ensureProjectMember(
+  projectId: string,
+  userId: string,
+  actorId?: string | null,
+) {
+  const existing = await readProjectMembership(projectId, userId);
+  if (existing) {
+    return existing;
+  }
+
+  await db
+    .insert(projectMembers)
+    .values({ projectId, userId, role: "MEMBER" })
+    .onConflictDoNothing();
+  await db.insert(projectMemberHistory).values({
+    projectId,
+    userId,
+    role: "MEMBER",
+    action: "UPSERTED",
+    actorId: actorId ?? null,
+  });
+
+  return (
+    (await readProjectMembership(projectId, userId)) ?? {
+      projectId,
+      userId,
+      role: "MEMBER" as ProjectRole,
+      createdAt: new Date(),
+    }
+  );
+}
+
+export async function getProjectMembership(projectId: string, userId: string) {
+  const existing = await readProjectMembership(projectId, userId);
+  if (existing) {
+    return existing;
+  }
+  if (!(await userHasAssignedIssue(projectId, userId))) {
+    return null;
+  }
+  return ensureProjectMember(projectId, userId, userId);
 }
 
 export async function listProjectMembers(projectId: string) {
@@ -305,6 +365,8 @@ export async function listAssignedIssues(userId: string) {
       type: issues.type,
       priority: issues.priority,
       statusName: workflowStatuses.name,
+      statusCategory: workflowStatuses.category,
+      startDate: issues.startDate,
       dueDate: issues.dueDate,
       isBlocked: issues.isBlocked,
       projectName: projects.name,

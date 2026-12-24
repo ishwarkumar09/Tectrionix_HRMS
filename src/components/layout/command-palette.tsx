@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { listRecentSearchesAction } from "@/actions/automation/operations";
 import { globalSearchAction, type GlobalSearchHit } from "@/actions/search/global-search";
 import { Dialog } from "@/components/ui/dialog";
 import { controlClassName } from "@/components/ui/field";
@@ -25,7 +24,6 @@ export function CommandPalette({
   const pathname = usePathname();
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<GlobalSearchHit[]>([]);
-  const [recent, setRecent] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const commands = useMemo(() => flattenNavigation(items), [items]);
@@ -33,10 +31,7 @@ export function CommandPalette({
   const workCommands = useMemo(() => {
     const next = [
       { href: "/projects", label: "Open projects" },
-      { href: "/projects", label: "Create project" },
-      { href: "/messages", label: "Open messages" },
-      { href: "/calendars", label: "Open calendars" },
-      { href: "/projects/roadmap", label: "Open roadmap" },
+      { href: "/my-work", label: "Open my work" },
     ];
     if (projectId) {
       next.unshift(
@@ -44,7 +39,6 @@ export function CommandPalette({
         { href: `/projects/${projectId}/backlog`, label: "Open backlog" },
         { href: `/projects/${projectId}/board`, label: "Open active sprint" },
         { href: `/projects/${projectId}/planning`, label: "Open sprint planning" },
-        { href: `/projects/${projectId}/meetings/new`, label: "Schedule meeting" },
       );
     }
     return next;
@@ -75,15 +69,6 @@ export function CommandPalette({
   }, [onOpenChange, open]);
 
   useEffect(() => {
-    if (!open) {
-      return;
-    }
-    void listRecentSearchesAction()
-      .then(setRecent)
-      .catch(() => setRecent([]));
-  }, [open]);
-
-  useEffect(() => {
     const value = query.trim();
     if (value.length < 2) {
       return;
@@ -112,7 +97,7 @@ export function CommandPalette({
     <Dialog
       open={open}
       title="Search"
-      description="Find pages, work items, sprints, meetings, comments, documents, people, and other authorized records."
+      description="Find pages, projects, issues, and sprints."
       onClose={closePalette}
     >
       <input
@@ -142,21 +127,6 @@ export function CommandPalette({
       />
       <div className="max-h-80 space-y-3 overflow-y-auto">
         {loading ? <p className="px-2 text-sm text-muted-foreground">Searching...</p> : null}
-        {query.trim().length < 2 && recent.length > 0 ? (
-          <div>
-            <p className="px-2 text-xs font-medium uppercase tracking-wide text-muted">Recent searches</p>
-            {recent.map((item) => (
-              <button
-                key={item}
-                type="button"
-                onClick={() => setQuery(item)}
-                className="flex w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-hover"
-              >
-                {item}
-              </button>
-            ))}
-          </div>
-        ) : null}
         {visibleHits.length > 0 ? (
           <div>
             <p className="px-2 text-xs font-medium uppercase tracking-wide text-muted">Records</p>

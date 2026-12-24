@@ -82,9 +82,6 @@ async function ProjectsContent({ searchParams }: { searchParams: SearchParams })
         description="Portfolio of projects you can access. Metrics and membership stay scoped to each project."
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Link href="/projects/roadmap" className={buttonClassName({ variant: "secondary" })}>
-              Roadmap
-            </Link>
             {canCreateProject(access.user) ? (
             <ProjectCreateForm
               users={userOptions}

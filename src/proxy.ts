@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSessionCookie } from "better-auth/cookies";
 import { contentSecurityPolicy, productionSecurityHeaders } from "@/lib/security-headers";
 
-const PUBLIC_PATHS = ["/login", "/forgot-password"];
+const PUBLIC_PATHS = ["/login", "/forgot-password", "/invite"];
 const PUBLIC_API_PATHS = ["/api/auth", "/api/health", "/api/jobs/reminders"];
 
 function withSecurityHeaders(response: NextResponse) {

@@ -9,17 +9,11 @@ import { PageHeader } from "@/components/ui/page-header";
 import { PageSkeleton } from "@/components/ui/skeleton";
 import { getProjectById, getProjectMembership } from "@/db/queries/projects";
 import {
-  listApprovedLeaveForUsers,
-  listOrganizationHolidays,
   listProjectMemberCapacityPeople,
   listProjectPlanningIssues,
   listProjectSprints,
 } from "@/db/queries/sprints";
-import {
-  countLeaveDays,
-  memberCapacityHours,
-  workingDates,
-} from "@/lib/capacity";
+import { memberCapacityHours, workingDates } from "@/lib/capacity";
 import { requirePageAccess } from "@/lib/page-access";
 import { canManageSprints, canMoveSprintIssues, canViewProject } from "@/lib/project-access";
 
@@ -101,27 +95,9 @@ async function PlanningContent({
 
   const startDate = sprint.startDate ?? new Date().toISOString().slice(0, 10);
   const endDate = sprint.endDate ?? startDate;
-  const holidays = await listOrganizationHolidays(startDate, endDate);
-  const working = workingDates({
-    startDate,
-    endDate,
-    holidays: holidays.map((holiday) => holiday.holidayDate),
-  });
-  const leaveRows = await listApprovedLeaveForUsers(
-    people.map((person) => person.userId),
-    startDate,
-    endDate,
-  );
+  const working = workingDates({ startDate, endDate });
 
   const capacityPeople = people.map((person) => {
-    const leaveRanges = leaveRows
-      .filter((row) => row.userId === person.userId)
-      .map((row) => ({
-        startDate: row.startDate,
-        endDate: row.endDate,
-        isHalfDay: row.isHalfDay,
-      }));
-    const leaveDays = countLeaveDays({ workingDates: working, leaveRanges });
     const assignedPoints = issues
       .filter((issue) => issue.sprintId === sprint.id && issue.assigneeId === person.userId)
       .reduce((total, issue) => total + (issue.storyPoints ?? 0), 0);
@@ -130,10 +106,8 @@ async function PlanningContent({
       name: person.name,
       role: person.role,
       workingDays: working.length,
-      leaveDays,
       capacityHours: memberCapacityHours({
         workingDayCount: working.length,
-        leaveDays,
         dailyHours: project.dailyHours,
         employmentType: person.employmentType,
       }),
@@ -151,24 +125,6 @@ async function PlanningContent({
             <ProjectCreateIssueAction projectId={project.id} user={access.user} memberRole={memberRole} />
             <Link href={`/projects/${project.id}/backlog`} className={buttonClassName({ variant: "secondary" })}>
               Backlog
-            </Link>
-            <Link
-              href={`/projects/${project.id}/meetings/new?type=SPRINT_PLANNING&sprintId=${sprint.id}`}
-              className={buttonClassName({ variant: "secondary" })}
-            >
-              Schedule planning
-            </Link>
-            <Link
-              href={`/projects/${project.id}/meetings/new?type=SPRINT_REVIEW&sprintId=${sprint.id}`}
-              className={buttonClassName({ variant: "secondary" })}
-            >
-              Schedule review
-            </Link>
-            <Link
-              href={`/projects/${project.id}/meetings/new?type=SPRINT_RETROSPECTIVE&sprintId=${sprint.id}`}
-              className={buttonClassName({ variant: "secondary" })}
-            >
-              Schedule retrospective
             </Link>
           </>
         }

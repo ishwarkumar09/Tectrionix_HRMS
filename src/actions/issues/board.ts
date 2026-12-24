@@ -13,7 +13,7 @@ import {
   writeActivityLog,
 } from "@/db/queries/projects";
 import { getSprintById } from "@/db/queries/sprints";
-import { getLocalWorkDate } from "@/lib/attendance-dates";
+import { getLocalWorkDate } from "@/lib/dates";
 import { getOrganizationTimezone } from "@/lib/organization";
 import { writeDailySprintSnapshot } from "@/services/sprints/snapshots";
 import { fail, ok, type ActionResult } from "@/lib/action-result";
@@ -205,13 +205,16 @@ export async function moveBoardIssueAction(input: {
     });
     await notifyIssueStatusChanged({
       actorId: actor.id,
+      actorName: actor.name,
       issueId: issue.id,
+      projectId: issue.projectId,
       issueKey: issue.issueKey,
       title: issue.title,
       assigneeId: issue.assigneeId,
       reporterId: issue.reporterId,
       fromStatusId: issue.statusId,
       toStatusId: status.id,
+      fromStatusName: currentStatus.name,
       toStatusName: status.name,
     });
     if (

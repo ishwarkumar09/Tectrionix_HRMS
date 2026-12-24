@@ -16,7 +16,7 @@ import {
   listProjectMembers,
 } from "@/db/queries/projects";
 import { getActiveSprint } from "@/db/queries/sprints";
-import { getLocalWorkDate } from "@/lib/attendance-dates";
+import { getLocalWorkDate } from "@/lib/dates";
 import {
   groupStandupIssues,
   isIssueOverdue,

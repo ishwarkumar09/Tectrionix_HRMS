@@ -7,11 +7,9 @@ import { KeyboardShortcuts } from "@/components/layout/keyboard-shortcuts";
 import { NotificationMenu } from "@/components/layout/notification-menu";
 import { SidebarNav } from "@/components/layout/sidebar-nav";
 import { UserMenu } from "@/components/layout/user-menu";
+import { AttendanceControls } from "@/components/attendance/attendance-controls";
 import { IconButton } from "@/components/ui/icon-button";
-import { HeaderAttendance } from "@/components/attendance/header-attendance";
-import { RunningTimerIndicator } from "@/components/time-tracking/running-timer-indicator";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
-import type { AttendanceUiState } from "@/lib/attendance-state";
 import type { NavItem } from "@/lib/navigation";
 
 const SIDEBAR_KEY = "tectrionix-sidebar-collapsed";
@@ -20,6 +18,7 @@ type AppShellProps = {
   organizationName: string;
   userName: string;
   canManageSettings: boolean;
+  attendanceCheckedIn: boolean | null;
   items: NavItem[];
   notifications: Array<{
     id: string;
@@ -28,14 +27,6 @@ type AppShellProps = {
     readAt: Date | null;
     href?: string;
   }>;
-  runningTimer?: {
-    issueKey: string;
-    issueTitle: string;
-    projectId: string;
-    issueId: string;
-    startedAt: string;
-  } | null;
-  attendanceState?: AttendanceUiState | null;
   children: React.ReactNode;
 };
 
@@ -43,10 +34,9 @@ export function AppShell({
   organizationName,
   userName,
   canManageSettings,
+  attendanceCheckedIn,
   items,
   notifications,
-  runningTimer,
-  attendanceState,
   children,
 }: AppShellProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -103,7 +93,7 @@ export function AppShell({
                 {organizationName}
               </p>
               <p className="truncate text-sm font-semibold text-foreground" suppressHydrationWarning>
-                Work platform
+                Project planning
               </p>
             </div>
           )}
@@ -125,7 +115,7 @@ export function AppShell({
             <div className="flex h-14 items-center justify-between border-b border-border px-4">
               <div>
                 <p className="text-xs font-medium text-muted">{organizationName}</p>
-                <p className="text-sm font-semibold text-foreground">Work platform</p>
+                <p className="text-sm font-semibold text-foreground">Project planning</p>
               </div>
               <IconButton label="Close navigation" onClick={() => setMobileOpen(false)}>
                 <X className="h-4 w-4" />
@@ -163,7 +153,9 @@ export function AppShell({
             </div>
           </div>
           <div className="flex min-w-0 items-center gap-2">
-            {attendanceState ? <HeaderAttendance state={attendanceState} /> : null}
+            {attendanceCheckedIn !== null ? (
+              <AttendanceControls checkedIn={attendanceCheckedIn} compact />
+            ) : null}
             <button
               type="button"
               aria-label="Search"
@@ -176,7 +168,6 @@ export function AppShell({
                 ⌘K
               </kbd>
             </button>
-            {runningTimer ? <RunningTimerIndicator {...runningTimer} /> : null}
             <NotificationMenu items={notifications} />
             <ThemeToggle />
             <UserMenu userName={userName} canManageSettings={canManageSettings} />

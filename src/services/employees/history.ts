@@ -4,7 +4,7 @@ import { listDesignations } from "@/db/queries/designations";
 import { listEmployeeOptions } from "@/db/queries/employees";
 import { listJobGrades, listOffices } from "@/db/queries/org-structure";
 import { employmentHistory } from "@/db/schema";
-import { getLocalWorkDate } from "@/lib/attendance-dates";
+import { getLocalWorkDate } from "@/lib/dates";
 import { employeeDisplayName } from "@/lib/hrms-constants";
 import { getOrganizationTimezone } from "@/lib/organization";
 import type { LifecycleChange } from "@/services/employees/lifecycle";

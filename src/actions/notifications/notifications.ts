@@ -3,7 +3,7 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
-import { notifications } from "@/db/schema";
+import { notificationPreferences, notifications } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/action-result";
 import { requireAuth } from "@/lib/permissions";
 
@@ -46,6 +46,33 @@ export async function markAllNotificationsReadAction(): Promise<
   } catch (error) {
     return fail(
       error instanceof Error ? error.message : "Unable to update notifications.",
+    );
+  }
+}
+
+export async function updateEmailPreferenceAction(
+  enabled: boolean,
+): Promise<ActionResult<{ email: boolean }>> {
+  try {
+    const user = await requireAuth();
+    await db
+      .insert(notificationPreferences)
+      .values({
+        userId: user.id,
+        category: "work",
+        inApp: true,
+        email: enabled,
+        updatedAt: new Date(),
+      })
+      .onConflictDoUpdate({
+        target: [notificationPreferences.userId, notificationPreferences.category],
+        set: { email: enabled, updatedAt: new Date() },
+      });
+    revalidatePath("/notifications");
+    return ok({ email: enabled });
+  } catch (error) {
+    return fail(
+      error instanceof Error ? error.message : "Unable to update email notifications.",
     );
   }
 }

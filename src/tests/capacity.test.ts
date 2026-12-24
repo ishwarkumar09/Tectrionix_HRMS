@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   aggregateStoryPoints,
-  countLeaveDays,
   issuesForCapacityAggregation,
   memberCapacityHours,
   remainingStoryPoints,
@@ -34,28 +33,22 @@ describe("capacity aggregation", () => {
 });
 
 describe("capacity calendars", () => {
-  it("excludes weekends and holidays from working days", () => {
-    expect(workingDates({ startDate: "2026-12-18", endDate: "2026-12-22", holidays: ["2026-12-21"] })).toEqual([
+  it("excludes weekends from working days", () => {
+    expect(workingDates({ startDate: "2026-12-18", endDate: "2026-12-22" })).toEqual([
       "2026-12-18",
+      "2026-12-21",
       "2026-12-22",
     ]);
   });
 
-  it("reduces hours for leave and part-time schedules", () => {
-    expect(
-      countLeaveDays({
-        workingDates: ["2026-12-18", "2026-12-22"],
-        leaveRanges: [{ startDate: "2026-12-18", endDate: "2026-12-18", isHalfDay: true }],
-      }),
-    ).toBe(0.5);
+  it("reduces hours for part-time schedules", () => {
     expect(
       memberCapacityHours({
         workingDayCount: 10,
-        leaveDays: 1,
         dailyHours: 8,
         employmentType: "PART_TIME",
       }),
-    ).toBe(36);
+    ).toBe(40);
   });
 
   it("requires complete sprint dates before start", () => {

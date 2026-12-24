@@ -9,7 +9,6 @@ async function seed() {
   const { db } = await import("./index");
   const {
     account,
-    attendancePolicies,
     employees,
     organizationSettings,
     permissions,
@@ -102,6 +101,23 @@ async function seed() {
       });
     }
 
+    const { attendancePolicies } = await import("./schema");
+    const existingPolicy = await tx
+      .select({ id: attendancePolicies.id })
+      .from(attendancePolicies)
+      .limit(1);
+    if (existingPolicy.length === 0) {
+      await tx.insert(attendancePolicies).values({
+        name: "Default",
+        timezone: "Asia/Kolkata",
+        workStartTime: "09:30:00",
+        workEndTime: "18:30:00",
+        gracePeriodMinutes: 15,
+        requiredWorkMinutes: 480,
+        isDefault: true,
+      });
+    }
+
     const existingSettings = await tx.select().from(organizationSettings).limit(1);
     if (existingSettings.length === 0) {
       await tx.insert(organizationSettings).values({
@@ -132,77 +148,6 @@ async function seed() {
         .insert(projectTemplates)
         .values(template)
         .onConflictDoNothing({ target: projectTemplates.key });
-    }
-
-    const { skills, courseCategories } = await import("./schema");
-    const { DEFAULT_COURSE_CATEGORIES, DEFAULT_SKILLS } = await import("../lib/talent-constants");
-    for (const skill of DEFAULT_SKILLS) {
-      await tx
-        .insert(skills)
-        .values({ name: skill.name, category: skill.category, isActive: true })
-        .onConflictDoNothing({ target: skills.name });
-    }
-    const { integrationConnections } = await import("./schema");
-    const { DEFAULT_INTEGRATIONS } = await import("../lib/automation-constants");
-    for (const item of DEFAULT_INTEGRATIONS) {
-      await tx
-        .insert(integrationConnections)
-        .values({
-          provider: item.provider,
-          name: item.name,
-          status: "NOT_CONFIGURED",
-        })
-        .onConflictDoNothing({ target: integrationConnections.provider });
-    }
-
-    for (const name of DEFAULT_COURSE_CATEGORIES) {
-      await tx
-        .insert(courseCategories)
-        .values({ name, isActive: true })
-        .onConflictDoNothing({ target: courseCategories.name });
-    }
-
-    const {
-      recognitionBadges,
-      helpdeskCategories,
-      helpdeskSlaPolicies,
-      companyDocumentCategories,
-    } = await import("./schema");
-    const {
-      DEFAULT_RECOGNITION_BADGES,
-      DEFAULT_HELPDESK_CATEGORIES,
-      DEFAULT_SLA_POLICIES,
-      DEFAULT_DOCUMENT_CATEGORIES,
-    } = await import("../lib/experience-constants");
-    for (const badge of DEFAULT_RECOGNITION_BADGES) {
-      await tx
-        .insert(recognitionBadges)
-        .values({ name: badge.name, description: badge.description, isActive: true })
-        .onConflictDoNothing({ target: recognitionBadges.name });
-    }
-    for (const category of DEFAULT_HELPDESK_CATEGORIES) {
-      await tx
-        .insert(helpdeskCategories)
-        .values({ name: category.name, queue: category.queue, isActive: true })
-        .onConflictDoNothing({ target: helpdeskCategories.name });
-    }
-    for (const policy of DEFAULT_SLA_POLICIES) {
-      await tx
-        .insert(helpdeskSlaPolicies)
-        .values({
-          name: policy.name,
-          priority: policy.priority,
-          responseHours: policy.responseHours,
-          resolutionHours: policy.resolutionHours,
-          isActive: true,
-        })
-        .onConflictDoNothing({ target: helpdeskSlaPolicies.priority });
-    }
-    for (const name of DEFAULT_DOCUMENT_CATEGORIES) {
-      await tx
-        .insert(companyDocumentCategories)
-        .values({ name, isActive: true })
-        .onConflictDoNothing({ target: companyDocumentCategories.name });
     }
 
     const [existingAdmin] = await tx
@@ -271,128 +216,10 @@ async function seed() {
       });
     }
 
-    const [existingPolicy] = await tx
-      .select({ id: attendancePolicies.id })
-      .from(attendancePolicies)
-      .where(eq(attendancePolicies.isDefault, true))
-      .limit(1);
-
-    if (!existingPolicy) {
-      await tx.insert(attendancePolicies).values({
-        name: "Standard Day",
-        timezone: "Asia/Kolkata",
-        workStartTime: "09:30:00",
-        workEndTime: "18:30:00",
-        gracePeriodMinutes: 15,
-        requiredWorkMinutes: 480,
-        halfDayThresholdMinutes: 240,
-        weekOffDays: [0, 6],
-        breakPolicy: {
-          requireEndBreakBeforeCheckout: true,
-          unpaidBreakTypes: ["LUNCH", "SHORT", "OTHER"],
-          maxBreakMinutes: null,
-        },
-        allowRemoteAttendance: true,
-        isDefault: true,
-      });
-    } else {
-      await tx
-        .update(attendancePolicies)
-        .set({
-          halfDayThresholdMinutes: 240,
-          weekOffDays: [0, 6],
-          breakPolicy: {
-            requireEndBreakBeforeCheckout: true,
-            unpaidBreakTypes: ["LUNCH", "SHORT", "OTHER"],
-            maxBreakMinutes: null,
-          },
-          updatedAt: new Date(),
-        })
-        .where(eq(attendancePolicies.id, existingPolicy.id));
-    }
   });
 
-  const { assignDefaultPolicyToUnassignedEmployees } = await import(
-    "../lib/assign-attendance-policy"
-  );
-  await assignDefaultPolicyToUnassignedEmployees();
-
-  const { holidays, leavePolicies, leaveTypes } = await import("./schema");
-  const existingTypes = await db.select({ id: leaveTypes.id }).from(leaveTypes).limit(1);
-  if (existingTypes.length === 0) {
-    const seededTypes = await db
-      .insert(leaveTypes)
-      .values([
-        {
-          name: "Casual Leave",
-          code: "CL",
-          description: "Short personal leave",
-          isPaid: true,
-          requiresApproval: true,
-        },
-        {
-          name: "Sick Leave",
-          code: "SL",
-          description: "Leave for illness",
-          isPaid: true,
-          requiresApproval: true,
-        },
-        {
-          name: "Paid Leave",
-          code: "PL",
-          description: "Planned paid leave",
-          isPaid: true,
-          requiresApproval: true,
-        },
-        {
-          name: "Unpaid Leave",
-          code: "UL",
-          description: "Leave without pay",
-          isPaid: false,
-          requiresApproval: true,
-        },
-      ])
-      .returning();
-
-    const allowanceByCode: Record<string, number> = {
-      CL: 12,
-      SL: 12,
-      PL: 18,
-      UL: 0,
-    };
-
-    await db.insert(leavePolicies).values(
-      seededTypes.map((type) => ({
-        name: `${type.name} Policy`,
-        leaveTypeId: type.id,
-        annualAllowance: allowanceByCode[type.code] ?? 0,
-        carryForwardLimit: 0,
-        allowNegativeBalance: type.code === "UL",
-        halfDayAllowed: true,
-        requiresReason: true,
-        accrualType: type.code === "UL" ? "NONE" : "ANNUAL",
-        effectiveFrom: "2026-01-01",
-      })),
-    );
-  }
-
-  const existingHoliday = await db.select({ id: holidays.id }).from(holidays).limit(1);
-  if (existingHoliday.length === 0) {
-    await db.insert(holidays).values({
-      name: "Demo Holiday",
-      holidayDate: "2026-12-25",
-      scope: "ORGANIZATION",
-      isOptional: false,
-    });
-  }
-
-  const { ensureLeaveBalancesForAllEmployees } = await import(
-    "../services/leave/balances"
-  );
-  await ensureLeaveBalancesForAllEmployees();
-
-  const { seedDemoData } = await import("./seed-demo");
-  await seedDemoData();
+  const { ensureLeaveCatalog } = await import("../services/leave");
+  await ensureLeaveCatalog();
 
   console.log(`Seed complete. Admin login: ${adminEmail}`);
 }

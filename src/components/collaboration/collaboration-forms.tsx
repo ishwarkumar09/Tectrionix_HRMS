@@ -15,6 +15,7 @@ import {
 } from "@/actions/collaboration/collaboration";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
+import { FormDialog, FormDialogActions } from "@/components/ui/form-dialog";
 
 export function ChannelCreateForm({ projectId }: { projectId: string }) {
   const router = useRouter();
@@ -233,7 +234,7 @@ export function AttachmentUploadForm({
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
-  function onSubmit(event: FormEvent<HTMLFormElement>) {
+  function onSubmit(event: FormEvent<HTMLFormElement>, close: () => void) {
     event.preventDefault();
     const form = event.currentTarget;
     const formData = new FormData(form);
@@ -249,23 +250,32 @@ export function AttachmentUploadForm({
         return;
       }
       form.reset();
+      close();
       router.refresh();
     });
   }
 
   return (
-    <form onSubmit={onSubmit} className="space-y-3">
-      <Field label="File" htmlFor={issueId ? `issue-file-${issueId}` : "project-file"} required>
-        <Input id={issueId ? `issue-file-${issueId}` : "project-file"} name="file" type="file" required />
-      </Field>
-      <Field label="Description" htmlFor={issueId ? `issue-file-desc-${issueId}` : "project-file-desc"}>
-        <Input id={issueId ? `issue-file-desc-${issueId}` : "project-file-desc"} name="description" />
-      </Field>
-      <Button type="submit" variant="secondary" loading={pending}>
-        Upload
-      </Button>
-      {error ? <p className="text-sm text-danger">{error}</p> : null}
-    </form>
+    <FormDialog
+      triggerLabel="Upload attachment"
+      title="Upload attachment"
+      description="Add a file to this issue."
+      triggerVariant="secondary"
+      triggerSize="sm"
+    >
+      {(close) => (
+        <form onSubmit={(event) => onSubmit(event, close)} className="space-y-4">
+          <Field label="File" htmlFor={issueId ? `issue-file-${issueId}` : "project-file"} required>
+            <Input id={issueId ? `issue-file-${issueId}` : "project-file"} name="file" type="file" required />
+          </Field>
+          <Field label="Description" htmlFor={issueId ? `issue-file-desc-${issueId}` : "project-file-desc"}>
+            <Input id={issueId ? `issue-file-desc-${issueId}` : "project-file-desc"} name="description" />
+          </Field>
+          {error ? <p className="text-sm text-danger">{error}</p> : null}
+          <FormDialogActions pending={pending} onCancel={close} submitLabel="Upload" />
+        </form>
+      )}
+    </FormDialog>
   );
 }
 

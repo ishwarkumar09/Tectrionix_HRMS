@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmButton } from "@/components/ui/confirm-button";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, FormError, Input, Select, Textarea } from "@/components/ui/field";
+import { FormDialog, FormDialogActions } from "@/components/ui/form-dialog";
 import { ESTIMATION_METHODS } from "@/lib/project-constants";
 import { capacityAggregationLabel } from "@/lib/capacity";
 
@@ -158,7 +159,7 @@ export function SprintEditForm({
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
-  function onSubmit(event: FormEvent<HTMLFormElement>) {
+  function onSubmit(event: FormEvent<HTMLFormElement>, close: () => void) {
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
     formData.set("projectId", projectId);
@@ -170,18 +171,28 @@ export function SprintEditForm({
         setError(result.error);
         return;
       }
+      close();
       router.refresh();
     });
   }
 
   return (
-    <form onSubmit={onSubmit} className="mt-3 space-y-4">
-      <SprintFields prefix={`sprint-edit-${sprint.id}`} sprint={sprint} />
-      <Button type="submit" variant="secondary" loading={pending}>
-        Save sprint
-      </Button>
-      <FormError message={error} />
-    </form>
+    <FormDialog
+      triggerLabel="Edit sprint"
+      title={`Edit ${sprint.name}`}
+      description="Update the sprint name, dates, capacity, and notes."
+      triggerVariant="secondary"
+      triggerSize="sm"
+      size="lg"
+    >
+      {(close) => (
+        <form onSubmit={(event) => onSubmit(event, close)} className="space-y-4">
+          <SprintFields prefix={`sprint-edit-${sprint.id}`} sprint={sprint} />
+          <FormError message={error} />
+          <FormDialogActions pending={pending} onCancel={close} submitLabel="Save sprint" />
+        </form>
+      )}
+    </FormDialog>
   );
 }
 

@@ -52,10 +52,6 @@ import {
 
 function revalidateProject(projectId: string) {
   revalidatePath(`/projects/${projectId}`);
-  revalidatePath(`/projects/${projectId}/chat`);
-  revalidatePath(`/projects/${projectId}/documents`);
-  revalidatePath(`/projects/${projectId}/activity`);
-  revalidatePath("/messages");
 }
 
 async function requireProjectMember(projectId: string, userId: string) {
@@ -309,7 +305,7 @@ export async function startDirectConversationAction(formData: FormData): Promise
       { conversationId: conversation.id, userId: actor.id },
       { conversationId: conversation.id, userId: parsed.data.userId },
     ]);
-    revalidatePath("/messages");
+    revalidatePath("/");
     return ok({ id: conversation.id });
   } catch (error) {
     return fail(error instanceof Error ? error.message : "Unable to start the conversation.");
@@ -342,7 +338,7 @@ export async function postDirectMessageAction(formData: FormData): Promise<Actio
       .update(dmMembers)
       .set({ lastReadAt: new Date() })
       .where(and(eq(dmMembers.conversationId, parsed.data.conversationId), eq(dmMembers.userId, actor.id)));
-    revalidatePath("/messages");
+    revalidatePath("/");
     return ok({ id: created.id });
   } catch (error) {
     return fail(error instanceof Error ? error.message : "Unable to send the message.");
@@ -525,7 +521,7 @@ export async function markConversationReadAction(conversationId: string): Promis
       .update(dmMembers)
       .set({ lastReadAt: new Date() })
       .where(and(eq(dmMembers.conversationId, conversationId), eq(dmMembers.userId, actor.id)));
-    revalidatePath("/messages");
+    revalidatePath("/");
     return ok(undefined);
   } catch (error) {
     return fail(error instanceof Error ? error.message : "Unable to update read status.");

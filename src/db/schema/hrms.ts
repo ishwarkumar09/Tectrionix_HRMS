@@ -4,6 +4,7 @@ import {
   date,
   index,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -147,9 +148,14 @@ export const orgTeams = pgTable(
   {
     id: uuid("id").defaultRandom().primaryKey(),
     name: text("name").notNull(),
+    description: text("description"),
     departmentId: uuid("department_id").references(() => departments.id, {
       onDelete: "set null",
     }),
+    parentTeamId: uuid("parent_team_id").references(
+      (): AnyPgColumn => orgTeams.id,
+      { onDelete: "set null" },
+    ),
     leadEmployeeId: uuid("lead_employee_id").references(
       (): AnyPgColumn => employees.id,
       { onDelete: "set null" },
@@ -165,6 +171,27 @@ export const orgTeams = pgTable(
   (table) => [
     uniqueIndex("org_teams_name_uidx").on(table.name),
     index("org_teams_department_id_idx").on(table.departmentId),
+    index("org_teams_parent_team_id_idx").on(table.parentTeamId),
+  ],
+);
+
+export const orgTeamMembers = pgTable(
+  "org_team_members",
+  {
+    teamId: uuid("team_id")
+      .notNull()
+      .references(() => orgTeams.id, { onDelete: "cascade" }),
+    employeeId: uuid("employee_id")
+      .notNull()
+      .references(() => employees.id, { onDelete: "cascade" }),
+    role: text("role").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.teamId, table.employeeId] }),
+    index("org_team_members_employee_idx").on(table.employeeId),
   ],
 );
 
@@ -218,13 +245,31 @@ export const employeesRelations = relations(employees, ({ one, many }) => ({
   reports: many(employees, { relationName: "employee_manager" }),
 }));
 
-export const orgTeamsRelations = relations(orgTeams, ({ one }) => ({
+export const orgTeamsRelations = relations(orgTeams, ({ one, many }) => ({
   department: one(departments, {
     fields: [orgTeams.departmentId],
     references: [departments.id],
   }),
+  parentTeam: one(orgTeams, {
+    fields: [orgTeams.parentTeamId],
+    references: [orgTeams.id],
+    relationName: "team_parent",
+  }),
+  childTeams: many(orgTeams, { relationName: "team_parent" }),
   leadEmployee: one(employees, {
     fields: [orgTeams.leadEmployeeId],
+    references: [employees.id],
+  }),
+  members: many(orgTeamMembers),
+}));
+
+export const orgTeamMembersRelations = relations(orgTeamMembers, ({ one }) => ({
+  team: one(orgTeams, {
+    fields: [orgTeamMembers.teamId],
+    references: [orgTeams.id],
+  }),
+  employee: one(employees, {
+    fields: [orgTeamMembers.employeeId],
     references: [employees.id],
   }),
 }));

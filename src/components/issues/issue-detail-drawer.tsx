@@ -13,6 +13,7 @@ import { ConfirmButton } from "@/components/ui/confirm-button";
 import { Dialog } from "@/components/ui/dialog";
 import { Drawer } from "@/components/ui/drawer";
 import { Field, FormError, FormSuccess, Input, Select, Textarea } from "@/components/ui/field";
+import { FormDialog, FormDialogActions } from "@/components/ui/form-dialog";
 import { IssueChildTree, type ChildAccess } from "@/components/issues/issue-child-tree";
 import { IssueCreateModal } from "@/components/issues/issue-create-modal";
 import { IssueProgressMeter } from "@/components/issues/issue-progress-meter";
@@ -20,15 +21,11 @@ import { LinkIssueDialog } from "@/components/issues/link-issue-dialog";
 import { IssueWorkPanel } from "@/components/issues/issue-work-panel";
 import { IssueCommentThread } from "@/components/issues/issue-comment-thread";
 import { AttachmentUploadForm } from "@/components/collaboration/collaboration-forms";
-import { IssueTimerControls } from "@/components/time-tracking/issue-timer-controls";
-import { ManualTimeForm } from "@/components/time-tracking/manual-time-form";
-import { activityActionLabel } from "@/lib/activity-labels";
-import { formatDateTime, formatDurationMinutes } from "@/lib/format";
 import { projectIssueHref } from "@/lib/project-issue-href";
 import type { IssueProgress } from "@/lib/issue-progress";
 import type { IssueTreeNode } from "@/lib/issue-tree";
 import { ISSUE_PRIORITIES, ISSUE_TYPES } from "@/lib/project-constants";
-import { issuePriorityLabel, issueTypeLabel, timeEntryStatusLabel } from "@/lib/status-labels";
+import { issuePriorityLabel, issueTypeLabel } from "@/lib/status-labels";
 
 type Option = { id: string; label: string };
 
@@ -48,17 +45,10 @@ export function IssueDetailDrawer({
   currentUserId,
   mentionMembers = [],
   attachments = [],
-  activity,
   canEdit,
   canAssign,
   canDelete,
   canComment,
-  canTrackTime,
-  runningIssueId,
-  today,
-  timezone,
-  dateFormat,
-  timeEntries,
   watching = false,
   labels = [],
   attachedLabelIds = [],
@@ -146,24 +136,10 @@ export function IssueDetailDrawer({
   currentUserId?: string;
   mentionMembers?: Array<{ id: string; name: string; email: string }>;
   attachments?: Array<{ id: string; fileName: string; byteSize: number }>;
-  activity: Array<{ id: string; action: string; actorName: string | null; createdAt: Date | string }>;
   canEdit: boolean;
   canAssign: boolean;
   canDelete: boolean;
   canComment: boolean;
-  canTrackTime: boolean;
-  runningIssueId: string | null;
-  today: string;
-  timezone: string;
-  dateFormat: string;
-  timeEntries: Array<{
-    id: string;
-    employeeName: string;
-    durationMinutes: number | null;
-    status: string;
-    source: string;
-    startedAt: string;
-  }>;
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -212,7 +188,7 @@ export function IssueDetailDrawer({
     submitUpdate(new FormData(event.currentTarget));
   }
 
-  function onBlock(event: FormEvent<HTMLFormElement>) {
+  function onBlock(event: FormEvent<HTMLFormElement>, close?: () => void) {
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
     formData.set("issueId", issue.id);
@@ -224,6 +200,7 @@ export function IssueDetailDrawer({
         setError(result.error);
         return;
       }
+      close?.();
       router.refresh();
     });
   }
@@ -265,38 +242,6 @@ export function IssueDetailDrawer({
         }
       >
         <div className="space-y-3">
-          <IssueTimerControls
-            issueId={issue.id}
-            issueLabel={`${issue.issueKey} · ${issue.title}`}
-            runningIssueId={runningIssueId}
-            canTrack={canTrackTime}
-          />
-          {canTrackTime ? (
-            <ManualTimeForm
-              defaultIssueId={issue.id}
-              defaultDate={today}
-              issues={[{ id: issue.id, label: `${issue.issueKey} · ${issue.title}` }]}
-            />
-          ) : null}
-          <section>
-            <h3 className="text-sm font-medium text-foreground">Time entries</h3>
-            {timeEntries.length === 0 ? (
-              <p className="mt-2 text-sm text-muted-foreground">No time logged on this issue.</p>
-            ) : (
-              <ul className="mt-2 space-y-1 text-sm">
-                {timeEntries.map((entry) => (
-                  <li key={entry.id}>
-                    {entry.employeeName} · {entry.source === "TIMER" ? "Timer" : "Manual"} ·{" "}
-                    {timeEntryStatusLabel(entry.status)}
-                    {entry.durationMinutes != null
-                      ? ` · ${formatDurationMinutes(entry.durationMinutes)}`
-                      : ""}
-                    {` · ${formatDateTime(entry.startedAt, timezone, dateFormat)}`}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
         </div>
         {issue.isBlocked ? (
           <p className="mt-3 rounded-lg bg-danger-bg px-3 py-2 text-sm text-danger">
@@ -471,23 +416,41 @@ export function IssueDetailDrawer({
           <p className="mt-4 whitespace-pre-wrap text-sm">{issue.description ?? "No description."}</p>
         )}
         {canEdit ? (
-          <form onSubmit={onBlock} className="mt-4 space-y-3">
-            {!issue.isBlocked ? (
-              <Field label="Blocker reason" htmlFor="blocker-reason">
-                <Input
-                  key="blocker-reason"
-                  id="blocker-reason"
-                  name="blockerReason"
-                  defaultValue=""
-                />
-              </Field>
+          <div className="mt-4">
+            {issue.isBlocked ? (
+              <form
+                onSubmit={(event) => onBlock(event)}
+                className="inline"
+              >
+                <input type="hidden" name="blockerReason" defaultValue="" />
+                <Button type="submit" variant="secondary" loading={pending}>
+                  Clear blocker
+                </Button>
+              </form>
             ) : (
-              <input key="blocker-reason-hidden" type="hidden" name="blockerReason" defaultValue="" />
+              <FormDialog
+                triggerLabel="Mark blocked"
+                title="Mark blocked"
+                description="Record why this issue cannot move forward."
+                triggerVariant="secondary"
+              >
+                {(closeDialog) => (
+                  <form onSubmit={(event) => onBlock(event, closeDialog)} className="space-y-4">
+                    <Field label="Blocker reason" htmlFor="blocker-reason" required>
+                      <Input
+                        key="blocker-reason"
+                        id="blocker-reason"
+                        name="blockerReason"
+                        defaultValue=""
+                        required
+                      />
+                    </Field>
+                    <FormDialogActions pending={pending} onCancel={closeDialog} submitLabel="Mark blocked" />
+                  </form>
+                )}
+              </FormDialog>
             )}
-            <Button type="submit" variant="secondary" loading={pending}>
-              {issue.isBlocked ? "Clear blocker" : "Mark blocked"}
-            </Button>
-          </form>
+          </div>
         ) : null}
         <IssueWorkPanel
           issueId={issue.id}
@@ -562,17 +525,6 @@ export function IssueDetailDrawer({
           currentUserId={currentUserId ?? ""}
           members={mentionMembers}
         />
-        <section className="mt-6">
-          <h3 className="text-sm font-medium text-foreground">Activity</h3>
-          <ul className="mt-2 space-y-2 text-sm">
-            {activity.map((entry) => (
-              <li key={entry.id}>
-                {entry.actorName ?? "System"} · {activityActionLabel(entry.action)} ·{" "}
-                {formatDateTime(entry.createdAt, timezone, dateFormat)}
-              </li>
-            ))}
-          </ul>
-        </section>
         {canDelete ? (
           <div className="mt-6">
             <ConfirmButton

@@ -198,14 +198,6 @@ export async function createProjectAction(
       entityId: created.id,
       afterData: parsed.data,
     });
-    const { dispatchProjectWorkflow } = await import("@/services/automation/engine");
-    await dispatchProjectWorkflow({
-      trigger: "project.created",
-      projectId: created.id,
-      entityType: "project",
-      entityId: created.id,
-      actorUserId: actor.id,
-    });
     revalidateProjects(created.id);
     return ok({ id: created.id });
   } catch (error) {
@@ -494,15 +486,6 @@ export async function changeProjectStatusAction(
       entityId: project.id,
       beforeData: { status: project.status },
       afterData: { status: parsed.data.status },
-    });
-    const { dispatchProjectWorkflow } = await import("@/services/automation/engine");
-    await dispatchProjectWorkflow({
-      trigger: "project.status_changed",
-      projectId: project.id,
-      entityType: "project",
-      entityId: project.id,
-      actorUserId: actor.id,
-      payload: { status: parsed.data.status },
     });
     revalidateProjects(project.id);
     return ok({ id: project.id });

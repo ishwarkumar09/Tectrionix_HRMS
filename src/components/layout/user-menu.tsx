@@ -49,20 +49,6 @@ export function UserMenu({
       </button>
       {open ? (
         <div className="menu-panel absolute right-0 z-20 mt-2 w-48 rounded-xl border border-border bg-card p-1 shadow-lg">
-          <Link
-            href="/people/profile"
-            className="block rounded-lg px-3 py-2 text-sm hover:bg-hover"
-            onClick={() => setOpen(false)}
-          >
-            My profile
-          </Link>
-          <Link
-            href="/account/sessions"
-            className="block rounded-lg px-3 py-2 text-sm hover:bg-hover"
-            onClick={() => setOpen(false)}
-          >
-            Sessions
-          </Link>
           {canManageSettings ? (
             <Link
               href="/settings"

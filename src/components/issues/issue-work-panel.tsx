@@ -12,6 +12,7 @@ import {
 } from "@/actions/work/foundation";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/field";
+import { FormDialog, FormDialogActions } from "@/components/ui/form-dialog";
 import { DEPENDENCY_KINDS, ISSUE_LINK_TYPES } from "@/lib/project-constants";
 import { issueLinkTypeLabel } from "@/lib/status-labels";
 
@@ -64,7 +65,7 @@ export function IssueWorkPanel({
     return () => window.removeEventListener("tectrionix:watch-issue", onWatch);
   }, [issueId, router, startTransition]);
 
-  function onLink(event: FormEvent<HTMLFormElement>) {
+  function onLink(event: FormEvent<HTMLFormElement>, close: () => void) {
     event.preventDefault();
     const form = event.currentTarget;
     const formData = new FormData(form);
@@ -72,11 +73,12 @@ export function IssueWorkPanel({
     startTransition(async () => {
       await createIssueLinkAction(formData);
       form.reset();
+      close();
       router.refresh();
     });
   }
 
-  function onCollaborator(event: FormEvent<HTMLFormElement>) {
+  function onCollaborator(event: FormEvent<HTMLFormElement>, close: () => void) {
     event.preventDefault();
     const form = event.currentTarget;
     const formData = new FormData(form);
@@ -84,6 +86,7 @@ export function IssueWorkPanel({
     startTransition(async () => {
       await addIssueCollaboratorAction(formData);
       form.reset();
+      close();
       router.refresh();
     });
   }
@@ -196,42 +199,52 @@ export function IssueWorkPanel({
           )}
         </ul>
         {canEdit ? (
-          <form onSubmit={onLink} className="mt-3 grid gap-3 sm:grid-cols-2">
-            <Field label="Relationship" htmlFor="link-type">
-              <Select id="link-type" name="linkType" defaultValue="RELATES_TO">
-                {ISSUE_LINK_TYPES.map((type) => (
-                  <option key={type} value={type}>
-                    {issueLinkTypeLabel(type)}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label="Issue" htmlFor="link-target">
-              <Select id="link-target" name="targetIssueId" defaultValue="">
-                <option value="">Select issue</option>
-                {linkableIssues.map((issue) => (
-                  <option key={issue.id} value={issue.id}>
-                    {issue.label}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label="Or issue key" htmlFor="link-target-key" hint="Use a key such as CORE-3, including another project you can view.">
-              <Input id="link-target-key" name="targetIssueKey" />
-            </Field>
-            <Field label="Dependency kind" htmlFor="link-kind">
-              <Select id="link-kind" name="dependencyKind" defaultValue="FINISH_TO_START">
-                {DEPENDENCY_KINDS.map((kind) => (
-                  <option key={kind} value={kind}>
-                    {kind.replaceAll("_", " ")}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Button type="submit" size="sm" loading={pending}>
-              Add link
-            </Button>
-          </form>
+          <div className="mt-3">
+            <FormDialog
+              triggerLabel="Add link"
+              title="Add link"
+              description="Relate this issue to another issue."
+              triggerVariant="secondary"
+              triggerSize="sm"
+            >
+              {(close) => (
+                <form onSubmit={(event) => onLink(event, close)} className="space-y-4">
+                  <Field label="Relationship" htmlFor="link-type">
+                    <Select id="link-type" name="linkType" defaultValue="RELATES_TO">
+                      {ISSUE_LINK_TYPES.map((type) => (
+                        <option key={type} value={type}>
+                          {issueLinkTypeLabel(type)}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                  <Field label="Issue" htmlFor="link-target">
+                    <Select id="link-target" name="targetIssueId" defaultValue="">
+                      <option value="">Select issue</option>
+                      {linkableIssues.map((issue) => (
+                        <option key={issue.id} value={issue.id}>
+                          {issue.label}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                  <Field label="Or issue key" htmlFor="link-target-key" hint="Use a key such as CORE-3, including another project you can view.">
+                    <Input id="link-target-key" name="targetIssueKey" />
+                  </Field>
+                  <Field label="Dependency kind" htmlFor="link-kind">
+                    <Select id="link-kind" name="dependencyKind" defaultValue="FINISH_TO_START">
+                      {DEPENDENCY_KINDS.map((kind) => (
+                        <option key={kind} value={kind}>
+                          {kind.replaceAll("_", " ")}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                  <FormDialogActions pending={pending} onCancel={close} submitLabel="Add link" />
+                </form>
+              )}
+            </FormDialog>
+          </div>
         ) : null}
       </section>
       <section>
@@ -244,21 +257,31 @@ export function IssueWorkPanel({
           )}
         </ul>
         {canEdit ? (
-          <form onSubmit={onCollaborator} className="mt-3 space-y-3">
-            <Field label="Add collaborator" htmlFor="collaborator-user">
-              <Select id="collaborator-user" name="userId" required defaultValue="">
-                <option value="">Select member</option>
-                {memberOptions.map((member) => (
-                  <option key={member.id} value={member.id}>
-                    {member.label}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Button type="submit" size="sm" loading={pending}>
-              Add collaborator
-            </Button>
-          </form>
+          <div className="mt-3">
+            <FormDialog
+              triggerLabel="Add collaborator"
+              title="Add collaborator"
+              description="Add another project member to this issue."
+              triggerVariant="secondary"
+              triggerSize="sm"
+            >
+              {(close) => (
+                <form onSubmit={(event) => onCollaborator(event, close)} className="space-y-4">
+                  <Field label="Collaborator" htmlFor="collaborator-user">
+                    <Select id="collaborator-user" name="userId" required defaultValue="">
+                      <option value="">Select member</option>
+                      {memberOptions.map((member) => (
+                        <option key={member.id} value={member.id}>
+                          {member.label}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                  <FormDialogActions pending={pending} onCancel={close} submitLabel="Add collaborator" />
+                </form>
+              )}
+            </FormDialog>
+          </div>
         ) : null}
       </section>
     </div>

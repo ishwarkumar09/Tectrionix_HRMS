@@ -57,6 +57,7 @@ export async function listOrgTeams() {
       name: orgTeams.name,
       isActive: orgTeams.isActive,
       departmentId: orgTeams.departmentId,
+      parentTeamId: orgTeams.parentTeamId,
       departmentName: departments.name,
       leadEmployeeId: orgTeams.leadEmployeeId,
       leadFirstName: employees.firstName,

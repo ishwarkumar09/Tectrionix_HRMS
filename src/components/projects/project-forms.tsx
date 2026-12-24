@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmButton } from "@/components/ui/confirm-button";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, FormError, FormSuccess, Input, Select, Textarea } from "@/components/ui/field";
+import { FormDialog, FormDialogActions } from "@/components/ui/form-dialog";
 import {
   CAPACITY_AGGREGATIONS,
   ESTIMATION_METHODS,
@@ -248,7 +249,7 @@ export function ProjectSettingsForm({
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
-  function onSubmit(event: FormEvent<HTMLFormElement>) {
+  function onSubmit(event: FormEvent<HTMLFormElement>, close: () => void) {
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
     formData.set("projectId", project.id);
@@ -261,13 +262,21 @@ export function ProjectSettingsForm({
         return;
       }
       setMessage("Project saved.");
+      close();
       router.refresh();
     });
   }
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4 rounded-2xl border border-border bg-card p-5">
-      <h2 className="text-sm font-medium text-foreground">Project settings</h2>
+    <FormDialog
+      triggerLabel="Edit project"
+      title="Project settings"
+      description="Update project details, owners, dates, and delivery defaults."
+      size="xl"
+      triggerVariant="secondary"
+    >
+      {(close) => (
+    <form onSubmit={(event) => onSubmit(event, close)} className="space-y-4">
       <Field label="Project name" htmlFor="settings-name" required>
         <Input id="settings-name" name="name" required defaultValue={project.name} />
       </Field>
@@ -471,10 +480,9 @@ export function ProjectSettingsForm({
           />
         </Field>
       </div>
-      <div className="flex flex-wrap gap-2">
-        <Button type="submit" loading={pending}>
-          Save project
-        </Button>
+      <FormError message={error} />
+      <FormSuccess message={message} />
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <ConfirmButton
           label="Archive project"
           title="Archive this project?"
@@ -492,10 +500,11 @@ export function ProjectSettingsForm({
             router.refresh();
           }}
         />
+        <FormDialogActions pending={pending} onCancel={close} submitLabel="Save project" />
       </div>
-      <FormError message={error} />
-      <FormSuccess message={message} />
     </form>
+      )}
+    </FormDialog>
   );
 }
 
@@ -511,7 +520,7 @@ export function ProjectMemberForm({
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
-  function onSubmit(event: FormEvent<HTMLFormElement>) {
+  function onSubmit(event: FormEvent<HTMLFormElement>, close: () => void) {
     event.preventDefault();
     const form = event.currentTarget;
     const formData = new FormData(form);
@@ -525,14 +534,19 @@ export function ProjectMemberForm({
         return;
       }
       form.reset();
-      setMessage("Member saved.");
+      close();
       router.refresh();
     });
   }
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4 rounded-2xl border border-border bg-card p-5">
-      <h2 className="text-sm font-medium text-foreground">Add or update member</h2>
+    <FormDialog
+      triggerLabel="Add member"
+      title="Add or update member"
+      description="Choose a person and their role on this project."
+    >
+      {(close) => (
+    <form onSubmit={(event) => onSubmit(event, close)} className="space-y-4">
       <Field label="Person" htmlFor="member-user" required>
         <Select id="member-user" name="userId" required defaultValue="">
           <option value="">Select person</option>
@@ -552,12 +566,12 @@ export function ProjectMemberForm({
           ))}
         </Select>
       </Field>
-      <Button type="submit" loading={pending}>
-        Save member
-      </Button>
       <FormError message={error} />
       <FormSuccess message={message} />
+      <FormDialogActions pending={pending} onCancel={close} submitLabel="Save member" />
     </form>
+      )}
+    </FormDialog>
   );
 }
 
@@ -590,7 +604,7 @@ export function WorkflowStatusForm({ projectId }: { projectId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
-  function onSubmit(event: FormEvent<HTMLFormElement>) {
+  function onSubmit(event: FormEvent<HTMLFormElement>, close: () => void) {
     event.preventDefault();
     const form = event.currentTarget;
     const formData = new FormData(form);
@@ -604,14 +618,20 @@ export function WorkflowStatusForm({ projectId }: { projectId: string }) {
         return;
       }
       form.reset();
-      setMessage("Status added.");
+      close();
       router.refresh();
     });
   }
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4 rounded-2xl border border-border bg-card p-5">
-      <h2 className="text-sm font-medium text-foreground">Add workflow status</h2>
+    <FormDialog
+      triggerLabel="Add status"
+      title="Add workflow status"
+      description="Create a status this project can use on the board."
+      triggerVariant="secondary"
+    >
+      {(close) => (
+    <form onSubmit={(event) => onSubmit(event, close)} className="space-y-4">
       <Field label="Status name" htmlFor="status-name" required>
         <Input id="status-name" name="name" required />
       </Field>
@@ -627,12 +647,12 @@ export function WorkflowStatusForm({ projectId }: { projectId: string }) {
       <Field label="Color" htmlFor="status-color" hint="Optional display color for this status.">
         <Input id="status-color" name="color" />
       </Field>
-      <Button type="submit" loading={pending}>
-        Add status
-      </Button>
       <FormError message={error} />
       <FormSuccess message={message} />
+      <FormDialogActions pending={pending} onCancel={close} submitLabel="Add status" />
     </form>
+      )}
+    </FormDialog>
   );
 }
 
@@ -648,7 +668,7 @@ export function ProjectLifecycleForm({
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
-  function onSubmit(event: FormEvent<HTMLFormElement>) {
+  function onSubmit(event: FormEvent<HTMLFormElement>, close: () => void) {
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
     formData.set("projectId", projectId);
@@ -661,13 +681,20 @@ export function ProjectLifecycleForm({
         return;
       }
       setMessage("Project status updated.");
+      close();
       router.refresh();
     });
   }
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4 rounded-2xl border border-border bg-card p-5">
-      <h2 className="text-sm font-medium text-foreground">Lifecycle</h2>
+    <FormDialog
+      triggerLabel="Update lifecycle"
+      title="Project lifecycle"
+      description="Change the project status."
+      triggerVariant="secondary"
+    >
+      {(close) => (
+    <form onSubmit={(event) => onSubmit(event, close)} className="space-y-4">
       <Field label="Project status" htmlFor="lifecycle-status">
         <Select id="lifecycle-status" name="status" defaultValue={status}>
           {PROJECT_STATUSES.map((value) => (
@@ -677,12 +704,12 @@ export function ProjectLifecycleForm({
           ))}
         </Select>
       </Field>
-      <Button type="submit" loading={pending}>
-        Update status
-      </Button>
       <FormError message={error} />
       <FormSuccess message={message} />
+      <FormDialogActions pending={pending} onCancel={close} submitLabel="Update status" />
     </form>
+      )}
+    </FormDialog>
   );
 }
 
@@ -691,7 +718,7 @@ export function ProjectLabelForm({ projectId }: { projectId: string }) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
-  function onSubmit(event: FormEvent<HTMLFormElement>) {
+  function onSubmit(event: FormEvent<HTMLFormElement>, close: () => void) {
     event.preventDefault();
     const form = event.currentTarget;
     const formData = new FormData(form);
@@ -704,21 +731,28 @@ export function ProjectLabelForm({ projectId }: { projectId: string }) {
         return;
       }
       form.reset();
+      close();
       router.refresh();
     });
   }
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4 rounded-2xl border border-border bg-card p-5">
-      <h2 className="text-sm font-medium text-foreground">Add label</h2>
+    <FormDialog
+      triggerLabel="Add label"
+      title="Add label"
+      description="Create a label that issues in this project can use."
+      triggerVariant="secondary"
+    >
+      {(close) => (
+    <form onSubmit={(event) => onSubmit(event, close)} className="space-y-4">
       <Field label="Label name" htmlFor="label-name" required>
         <Input id="label-name" name="name" required />
       </Field>
-      <Button type="submit" loading={pending}>
-        Add label
-      </Button>
       <FormError message={error} />
+      <FormDialogActions pending={pending} onCancel={close} submitLabel="Add label" />
     </form>
+      )}
+    </FormDialog>
   );
 }
 
@@ -733,7 +767,7 @@ export function ProjectComponentForm({
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
-  function onSubmit(event: FormEvent<HTMLFormElement>) {
+  function onSubmit(event: FormEvent<HTMLFormElement>, close: () => void) {
     event.preventDefault();
     const form = event.currentTarget;
     const formData = new FormData(form);
@@ -746,13 +780,20 @@ export function ProjectComponentForm({
         return;
       }
       form.reset();
+      close();
       router.refresh();
     });
   }
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4 rounded-2xl border border-border bg-card p-5">
-      <h2 className="text-sm font-medium text-foreground">Add component</h2>
+    <FormDialog
+      triggerLabel="Add component"
+      title="Add component"
+      description="Create a component that issues in this project can use."
+      triggerVariant="secondary"
+    >
+      {(close) => (
+    <form onSubmit={(event) => onSubmit(event, close)} className="space-y-4">
       <Field label="Component name" htmlFor="component-name" required>
         <Input id="component-name" name="name" required />
       </Field>
@@ -769,11 +810,11 @@ export function ProjectComponentForm({
           ))}
         </Select>
       </Field>
-      <Button type="submit" loading={pending}>
-        Add component
-      </Button>
       <FormError message={error} />
+      <FormDialogActions pending={pending} onCancel={close} submitLabel="Add component" />
     </form>
+      )}
+    </FormDialog>
   );
 }
 
@@ -788,7 +829,7 @@ export function WorkflowTransitionForm({
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
-  function onSubmit(event: FormEvent<HTMLFormElement>) {
+  function onSubmit(event: FormEvent<HTMLFormElement>, close: () => void) {
     event.preventDefault();
     const form = event.currentTarget;
     const formData = new FormData(form);
@@ -801,13 +842,20 @@ export function WorkflowTransitionForm({
         return;
       }
       form.reset();
+      close();
       router.refresh();
     });
   }
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4 rounded-2xl border border-border bg-card p-5">
-      <h2 className="text-sm font-medium text-foreground">Add workflow transition</h2>
+    <FormDialog
+      triggerLabel="Add transition"
+      title="Add workflow transition"
+      description="Allow issues to move from one status to another."
+      triggerVariant="secondary"
+    >
+      {(close) => (
+    <form onSubmit={(event) => onSubmit(event, close)} className="space-y-4">
       <Field label="From status" htmlFor="transition-from">
         <Select id="transition-from" name="fromStatusId" defaultValue={statuses[0]?.id ?? ""}>
           {statuses.map((status) => (
@@ -826,11 +874,11 @@ export function WorkflowTransitionForm({
           ))}
         </Select>
       </Field>
-      <Button type="submit" loading={pending}>
-        Add transition
-      </Button>
       <FormError message={error} />
+      <FormDialogActions pending={pending} onCancel={close} submitLabel="Add transition" />
     </form>
+      )}
+    </FormDialog>
   );
 }
 

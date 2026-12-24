@@ -53,18 +53,14 @@ describe("enterprise readiness helpers", () => {
     ).toBe(false);
   });
 
-  it("shows audit and system pages to HR and hides administration from employees", () => {
-    const hr = flattenNavigation(getVisibleNavigation(ROLE_PERMISSIONS.HR)).map((item) => item.href);
+  it("hides settings from employees and shows planning pages", () => {
     const employee = flattenNavigation(getVisibleNavigation(ROLE_PERMISSIONS.EMPLOYEE)).map(
       (item) => item.href,
     );
-    expect(hr).toContain("/settings/audit");
-    expect(hr).toContain("/settings/system");
-    expect(hr).toContain("/settings/sessions");
-    expect(hr).not.toContain("/settings");
-    expect(employee).not.toContain("/settings/audit");
-    expect(employee).not.toContain("/settings/system");
-    expect(employee).not.toContain("/settings/sessions");
+    expect(employee).toContain("/projects");
+    expect(employee).toContain("/my-work");
+    expect(employee).not.toContain("/settings");
+    expect(employee).not.toContain("/members");
   });
 
   it("rate-limits repeated sensitive requests", () => {

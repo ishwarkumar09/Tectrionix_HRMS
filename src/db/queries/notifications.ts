@@ -1,10 +1,9 @@
 import { and, desc, eq, inArray, isNull, lte, ne } from "drizzle-orm";
 import { db } from "@/db";
 import {
-  employees,
+  emailOutbox,
   issues,
-  leaveRequests,
-  meetings,
+  notificationPreferences,
   notifications,
   permissions,
   projects,
@@ -17,12 +16,21 @@ import {
 import { notificationHref } from "@/lib/notifications";
 
 export async function listNotificationsForUser(userId: string, limit = 20) {
-  const rows = await db
-    .select()
-    .from(notifications)
-    .where(eq(notifications.userId, userId))
-    .orderBy(desc(notifications.createdAt))
-    .limit(limit);
+  const rows = (
+    await db
+      .select()
+      .from(notifications)
+      .where(eq(notifications.userId, userId))
+      .orderBy(desc(notifications.createdAt))
+      .limit(limit * 3)
+  )
+    .filter(
+      (row) =>
+        row.type.startsWith("issue") ||
+        row.type.startsWith("sprint") ||
+        row.type.startsWith("project"),
+    )
+    .slice(0, limit);
 
   const issueIds = rows
     .filter((row) => row.entityType === "issue" && row.entityId)
@@ -30,10 +38,6 @@ export async function listNotificationsForUser(userId: string, limit = 20) {
   const sprintIds = rows
     .filter((row) => row.entityType === "sprint" && row.entityId)
     .map((row) => row.entityId!);
-  const meetingIds = rows
-    .filter((row) => row.entityType === "meeting" && row.entityId)
-    .map((row) => row.entityId!);
-
   const issueProjects =
     issueIds.length === 0
       ? []
@@ -49,18 +53,9 @@ export async function listNotificationsForUser(userId: string, limit = 20) {
           .from(sprints)
           .where(inArray(sprints.id, sprintIds));
 
-  const meetingProjects =
-    meetingIds.length === 0
-      ? []
-      : await db
-          .select({ id: meetings.id, projectId: meetings.projectId })
-          .from(meetings)
-          .where(inArray(meetings.id, meetingIds));
-
   const projectByEntity = new Map<string, string>([
     ...issueProjects.map((row) => [row.id, row.projectId] as const),
     ...sprintProjects.map((row) => [row.id, row.projectId] as const),
-    ...meetingProjects.map((row) => [row.id, row.projectId] as const),
   ]);
 
   return rows.map((row) => ({
@@ -96,6 +91,52 @@ export async function listActiveUsersForMentions() {
     .where(eq(user.status, "ACTIVE"));
 }
 
+export async function getWorkEmailPreference(userId: string) {
+  const [row] = await db
+    .select({
+      email: notificationPreferences.email,
+      inApp: notificationPreferences.inApp,
+    })
+    .from(notificationPreferences)
+    .where(
+      and(eq(notificationPreferences.userId, userId), eq(notificationPreferences.category, "work")),
+    )
+    .limit(1);
+  return {
+    email: row?.email ?? true,
+    inApp: row?.inApp ?? true,
+  };
+}
+
+export async function listEmailOutboxForUser(userId: string, limit = 20) {
+  return db
+    .select()
+    .from(emailOutbox)
+    .where(eq(emailOutbox.userId, userId))
+    .orderBy(desc(emailOutbox.createdAt))
+    .limit(limit);
+}
+
+export async function listRecentEmailOutbox(limit = 30) {
+  return db
+    .select({
+      id: emailOutbox.id,
+      userId: emailOutbox.userId,
+      toEmail: emailOutbox.toEmail,
+      subject: emailOutbox.subject,
+      body: emailOutbox.body,
+      type: emailOutbox.type,
+      status: emailOutbox.status,
+      error: emailOutbox.error,
+      createdAt: emailOutbox.createdAt,
+      recipientName: user.name,
+    })
+    .from(emailOutbox)
+    .innerJoin(user, eq(emailOutbox.userId, user.id))
+    .orderBy(desc(emailOutbox.createdAt))
+    .limit(limit);
+}
+
 export async function listDueSoonIssues(today: string, until: string) {
   return db
     .select({
@@ -118,20 +159,4 @@ export async function listDueSoonIssues(today: string, until: string) {
         lte(issues.dueDate, until),
       ),
     );
-}
-
-export async function listPendingLeaveApprovals() {
-  return db
-    .select({
-      id: leaveRequests.id,
-      employeeId: leaveRequests.employeeId,
-      startDate: leaveRequests.startDate,
-      managerId: employees.managerId,
-      employeeUserId: employees.userId,
-      firstName: employees.firstName,
-      lastName: employees.lastName,
-    })
-    .from(leaveRequests)
-    .innerJoin(employees, eq(leaveRequests.employeeId, employees.id))
-    .where(eq(leaveRequests.status, "PENDING"));
 }

@@ -275,6 +275,33 @@ export const notifications = pgTable(
   ],
 );
 
+export const emailOutbox = pgTable(
+  "email_outbox",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    toEmail: text("to_email").notNull(),
+    subject: text("subject").notNull(),
+    body: text("body").notNull(),
+    type: text("type").notNull(),
+    entityType: text("entity_type"),
+    entityId: uuid("entity_id"),
+    dedupeKey: text("dedupe_key").notNull(),
+    status: text("status").default("LOGGED").notNull(),
+    error: text("error"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+  },
+  (table) => [
+    index("email_outbox_user_created_idx").on(table.userId, table.createdAt),
+    uniqueIndex("email_outbox_user_dedupe_uidx").on(table.userId, table.dedupeKey),
+  ],
+);
+
 export const leaveTypesRelations = relations(leaveTypes, ({ many }) => ({
   policies: many(leavePolicies),
   requests: many(leaveRequests),

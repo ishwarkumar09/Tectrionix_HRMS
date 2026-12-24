@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { formatDate, formatDatesInText, formatDays, formatDurationMinutes, formatMonth, formatNumber, initials } from "@/lib/format";
-import { accountStatusLabel, checkInSourceLabel, employmentStatusLabel, issuePriorityLabel } from "@/lib/status-labels";
+import { accountStatusLabel, employmentStatusLabel, issuePriorityLabel } from "@/lib/status-labels";
 import { projectIssueHref, searchParamsRecordToString } from "@/lib/project-issue-href";
 import { readTablePreference } from "@/lib/table-preferences";
 
@@ -22,7 +22,6 @@ describe("display formatting", () => {
     expect(employmentStatusLabel("ON_LEAVE")).toBe("On leave");
     expect(issuePriorityLabel("URGENT")).toBe("Urgent");
     expect(accountStatusLabel("ACTIVE")).toBe("Active");
-    expect(checkInSourceLabel("WEB")).toBe("Web");
     expect(formatDays(1)).toBe("1 day");
     expect(formatDays(2)).toBe("2 days");
     expect(formatMonth("2026-12")).toBe("Dec 2026");

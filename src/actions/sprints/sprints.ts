@@ -19,7 +19,7 @@ import {
   syncIssueTreeSprint,
   withProjectIssueLock,
 } from "@/services/issues/hierarchy";
-import { getLocalWorkDate } from "@/lib/attendance-dates";
+import { getLocalWorkDate } from "@/lib/dates";
 import { writeAuditLog } from "@/lib/audit";
 import { getOrganizationTimezone } from "@/lib/organization";
 import { requireAuth } from "@/lib/permissions";
@@ -54,8 +54,8 @@ function revalidateSprints(projectId: string) {
   revalidatePath(`/projects/${projectId}/backlog`);
   revalidatePath(`/projects/${projectId}/board`);
   revalidatePath(`/projects/${projectId}/planning`);
-  revalidatePath(`/projects/${projectId}/reports`);
   revalidatePath(`/projects/${projectId}/standup`);
+  revalidatePath(`/projects/${projectId}/capacity`);
   revalidatePath("/my-work");
   revalidatePath("/");
 }
@@ -181,15 +181,6 @@ export async function createSprintAction(
       entityType: "sprint",
       entityId: created.id,
       afterData: parsed.data,
-    });
-    const { dispatchProjectWorkflow } = await import("@/services/automation/engine");
-    await dispatchProjectWorkflow({
-      trigger: "sprint.created",
-      projectId: project.id,
-      entityType: "sprint",
-      entityId: created.id,
-      actorUserId: actor.id,
-      payload: { sprintName: parsed.data.name },
     });
     revalidateSprints(project.id);
     return ok(created);
@@ -601,15 +592,6 @@ export async function startSprintAction(
       sprintName: sprint.name,
       type: "sprint.started",
     });
-    const { dispatchProjectWorkflow } = await import("@/services/automation/engine");
-    await dispatchProjectWorkflow({
-      trigger: "sprint.started",
-      projectId: project.id,
-      entityType: "sprint",
-      entityId: sprint.id,
-      actorUserId: actor.id,
-      payload: { sprintName: sprint.name },
-    });
     revalidateSprints(project.id);
     return ok({ id: sprint.id });
   } catch (error) {
@@ -755,15 +737,6 @@ export async function completeSprintAction(
       sprintId: sprint.id,
       sprintName: sprint.name,
       type: "sprint.completed",
-    });
-    const { dispatchProjectWorkflow } = await import("@/services/automation/engine");
-    await dispatchProjectWorkflow({
-      trigger: "sprint.completed",
-      projectId: project.id,
-      entityType: "sprint",
-      entityId: sprint.id,
-      actorUserId: actor.id,
-      payload: { sprintName: sprint.name },
     });
     revalidateSprints(project.id);
     return ok({ id: sprint.id, moved });

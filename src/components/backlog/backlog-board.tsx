@@ -451,7 +451,11 @@ export function BacklogBoard({
               capacity={activeSprint.capacityPoints}
               aggregation={capacityAggregation}
             />
-            {canManage ? <SprintEditForm projectId={projectId} sprint={activeSprint} /> : null}
+            {canManage ? (
+              <div className="mt-3">
+                <SprintEditForm projectId={projectId} sprint={activeSprint} />
+              </div>
+            ) : null}
             {renderIssues(
               issues.filter((issue) => issue.sprintId === activeSprint.id),
               "No issues in the active sprint.",
@@ -497,7 +501,11 @@ export function BacklogBoard({
                   capacity={sprint.capacityPoints}
                   aggregation={capacityAggregation}
                 />
-                {canManage ? <SprintEditForm projectId={projectId} sprint={sprint} /> : null}
+                {canManage ? (
+                  <div className="mt-3">
+                    <SprintEditForm projectId={projectId} sprint={sprint} />
+                  </div>
+                ) : null}
                 {renderIssues(sprintIssues, "Drop issues here to plan this sprint.")}
               </article>
             );

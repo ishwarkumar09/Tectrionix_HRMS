@@ -1,5 +1,5 @@
-import { pingDatabase, recordAppError } from "@/db/queries/readiness";
-import { logServerError, safeErrorMessage } from "@/lib/safe-log";
+import { pingDatabase } from "@/db/queries/readiness";
+import { logServerError } from "@/lib/safe-log";
 
 export async function GET() {
   try {
@@ -18,14 +18,6 @@ export async function GET() {
     );
   } catch (error) {
     logServerError("health", error);
-    try {
-      await recordAppError({
-        message: safeErrorMessage(error),
-        path: "/api/health",
-      });
-    } catch {
-      // Health must still return 503 if error recording fails.
-    }
     return Response.json(
       {
         ok: false,

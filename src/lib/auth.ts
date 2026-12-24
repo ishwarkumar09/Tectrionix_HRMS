@@ -6,7 +6,7 @@ import * as schema from "@/db/schema";
 import { env } from "@/lib/env";
 
 export const auth = betterAuth({
-  appName: "Tectrionix HRMS",
+  appName: "Tectrionix Projects",
   baseURL: env.BETTER_AUTH_URL,
   secret: env.BETTER_AUTH_SECRET,
   database: drizzleAdapter(db, {

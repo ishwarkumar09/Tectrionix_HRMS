@@ -1,10 +1,8 @@
-import { and, asc, desc, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   employees,
-  holidays,
   issues,
-  leaveRequests,
   projectMembers,
   sprintCommitmentSnapshots,
   sprintDailySnapshots,
@@ -172,37 +170,6 @@ export async function listSprintDailySnapshots(sprintId: string) {
     .from(sprintDailySnapshots)
     .where(eq(sprintDailySnapshots.sprintId, sprintId))
     .orderBy(asc(sprintDailySnapshots.snapshotDate));
-}
-
-export async function listOrganizationHolidays(startDate: string, endDate: string) {
-  return db
-    .select({ holidayDate: holidays.holidayDate, name: holidays.name })
-    .from(holidays)
-    .where(and(gte(holidays.holidayDate, startDate), lte(holidays.holidayDate, endDate)));
-}
-
-export async function listApprovedLeaveForUsers(userIds: string[], startDate: string, endDate: string) {
-  if (userIds.length === 0) {
-    return [];
-  }
-  return db
-    .select({
-      userId: employees.userId,
-      startDate: leaveRequests.startDate,
-      endDate: leaveRequests.endDate,
-      isHalfDay: leaveRequests.isHalfDay,
-      employmentType: employees.employmentType,
-    })
-    .from(leaveRequests)
-    .innerJoin(employees, eq(leaveRequests.employeeId, employees.id))
-    .where(
-      and(
-        inArray(employees.userId, userIds),
-        eq(leaveRequests.status, "APPROVED"),
-        lte(leaveRequests.startDate, endDate),
-        gte(leaveRequests.endDate, startDate),
-      ),
-    );
 }
 
 export async function listProjectMemberCapacityPeople(projectId: string) {

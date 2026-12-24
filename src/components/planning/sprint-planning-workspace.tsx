@@ -29,7 +29,6 @@ type CapacityPerson = {
   name: string;
   role: string;
   workingDays: number;
-  leaveDays: number;
   capacityHours: number;
   assignedPoints: number;
 };
@@ -188,14 +187,14 @@ export function SprintPlanningWorkspace({
         <section className="rounded-2xl border border-border bg-card p-4">
           <h2 className="text-sm font-medium">Team capacity</h2>
           <p className="mt-1 text-xs text-muted-foreground">
-            Hours use working days, holidays, approved leave, and part-time schedules. Story points stay separate from hours.
+            Hours use working days and part-time schedules. Story points stay separate from hours.
           </p>
           <ul className="mt-3 space-y-3">
             {people.map((person) => (
               <li key={person.userId} className="rounded-xl border border-border p-3 text-sm">
                 <p className="font-medium">{person.name}</p>
                 <p className="text-muted-foreground">
-                  {person.workingDays} working days · {person.leaveDays} leave days · {person.capacityHours}h
+                  {person.workingDays} working days · {person.capacityHours}h
                 </p>
                 <p className="text-muted-foreground">{person.assignedPoints} assigned story points</p>
               </li>

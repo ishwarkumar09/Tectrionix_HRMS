@@ -1,13 +1,8 @@
 import {
-  ATTENDANCE_STATUS_LABELS,
-  CORRECTION_STATUS_LABELS,
-} from "@/lib/attendance-constants";
-import {
   EMPLOYMENT_STATUSES,
   EMPLOYMENT_TYPES,
   WORK_LOCATIONS,
 } from "@/lib/hrms-constants";
-import { LEAVE_STATUS_LABELS } from "@/lib/leave-constants";
 import {
   ISSUE_PRIORITIES,
   ISSUE_TYPES,
@@ -184,46 +179,6 @@ export function workflowCategoryLabel(value: string | null | undefined) {
   return labelFrom(value, WORKFLOW_CATEGORY_LABELS);
 }
 
-export function attendanceLabel(value: string | null | undefined) {
-  return labelFrom(value, ATTENDANCE_STATUS_LABELS);
-}
-
-export function attendanceStateLabel(value: string | null | undefined) {
-  switch (value) {
-    case "NOT_CHECKED_IN":
-      return "Not checked in";
-    case "WORKING":
-      return "Working";
-    case "ON_BREAK":
-      return "On break";
-    case "CHECKED_OUT":
-      return "Checked out";
-    default:
-      return labelFrom(value, {});
-  }
-}
-
-export function correctionLabel(value: string | null | undefined) {
-  return labelFrom(value, CORRECTION_STATUS_LABELS);
-}
-
-export function leaveLabel(value: string | null | undefined) {
-  return labelFrom(value, LEAVE_STATUS_LABELS);
-}
-
-export function timeEntryStatusLabel(value: string | null | undefined) {
-  switch (value) {
-    case "RUNNING":
-      return "Running";
-    case "COMPLETED":
-      return "Completed";
-    case "VOIDED":
-      return "Removed";
-    default:
-      return labelFrom(value, {});
-  }
-}
-
 export function activeLabel(isActive: boolean) {
   return isActive ? "Active" : "Inactive";
 }
@@ -235,97 +190,6 @@ const ACCOUNT_STATUS_LABELS: Record<string, string> = {
   TERMINATED: "Terminated",
 };
 
-const CHECK_IN_SOURCE_LABELS: Record<string, string> = {
-  WEB: "Web",
-  ADMIN: "Admin",
-};
-
-const ACCRUAL_TYPE_LABELS: Record<string, string> = {
-  ANNUAL: "Annual",
-  MONTHLY: "Monthly",
-  NONE: "None",
-};
-
-const LEAVE_TRANSACTION_LABELS: Record<string, string> = {
-  ACCRUAL: "Accrual",
-  USAGE: "Usage",
-  REVERSAL: "Reversal",
-  ADJUSTMENT: "Adjustment",
-  OPENING: "Opening",
-  CARRY_FORWARD: "Carry forward",
-};
-
 export function accountStatusLabel(value: string | null | undefined) {
   return labelFrom(value, ACCOUNT_STATUS_LABELS);
-}
-
-export function checkInSourceLabel(value: string | null | undefined) {
-  return labelFrom(value, CHECK_IN_SOURCE_LABELS);
-}
-
-export function accrualTypeLabel(value: string | null | undefined) {
-  return labelFrom(value, ACCRUAL_TYPE_LABELS);
-}
-
-export function leaveTransactionLabel(value: string | null | undefined) {
-  return labelFrom(value, LEAVE_TRANSACTION_LABELS);
-}
-
-const LIFECYCLE_EVENT_LABELS: Record<string, string> = {
-  JOINING: "Joining",
-  PROBATION: "Probation",
-  CONFIRMATION: "Confirmation",
-  PROMOTION: "Promotion",
-  DEPARTMENT_TRANSFER: "Department transfer",
-  DESIGNATION_CHANGE: "Designation change",
-  MANAGER_CHANGE: "Manager change",
-  LOCATION_CHANGE: "Location change",
-  EMPLOYMENT_TYPE_CHANGE: "Employment type change",
-  STATUS_CHANGE: "Status change",
-  RESIGNATION: "Resignation",
-  TERMINATION: "Termination",
-  REJOINING: "Rejoining",
-};
-
-const DOCUMENT_CATEGORY_LABELS: Record<string, string> = {
-  EMPLOYMENT_CONTRACT: "Employment contract",
-  OFFER_LETTER: "Offer letter",
-  IDENTITY: "Identity document",
-  EDUCATION: "Educational certificate",
-  EXPERIENCE: "Experience letter",
-  TAX: "Tax document",
-  POLICY: "Policy acknowledgment",
-  OTHER: "Other",
-};
-
-const GENDER_LABELS: Record<string, string> = {
-  FEMALE: "Female",
-  MALE: "Male",
-  NON_BINARY: "Non-binary",
-  PREFER_NOT_TO_SAY: "Prefer not to say",
-};
-
-export function lifecycleEventLabel(value: string | null | undefined) {
-  return labelFrom(value, LIFECYCLE_EVENT_LABELS);
-}
-
-export function documentCategoryLabel(value: string | null | undefined) {
-  return labelFrom(value, DOCUMENT_CATEGORY_LABELS);
-}
-
-export function genderLabel(value: string | null | undefined) {
-  return labelFrom(value, GENDER_LABELS);
-}
-
-const PROFILE_CORRECTION_FIELD_LABELS: Record<string, string> = {
-  firstName: "First name",
-  lastName: "Last name",
-  phone: "Phone",
-  personalEmail: "Personal email",
-  dateOfBirth: "Date of birth",
-  address: "Address",
-};
-
-export function profileCorrectionFieldLabel(value: string | null | undefined) {
-  return labelFrom(value, PROFILE_CORRECTION_FIELD_LABELS);
 }

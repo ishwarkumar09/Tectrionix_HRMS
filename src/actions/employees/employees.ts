@@ -31,13 +31,59 @@ import {
 } from "@/lib/validators/employees";
 
 function revalidatePeople(employeeId?: string) {
-  revalidatePath("/people/employees");
-  revalidatePath("/people/org-chart");
-  revalidatePath("/people/departments");
-  revalidatePath("/people/profile");
+  revalidatePath("/members");
+  revalidatePath("/projects");
   if (employeeId) {
-    revalidatePath(`/people/employees/${employeeId}`);
-    revalidatePath(`/people/employees/${employeeId}/edit`);
+    revalidatePath("/members");
+  }
+}
+
+export async function createMemberAction(
+  formData: FormData,
+): Promise<ActionResult<{ temporaryPassword: string }>> {
+  try {
+    const actor = await requirePermission("employees.manage");
+    const firstName = String(formData.get("firstName") ?? "").trim();
+    const lastName = String(formData.get("lastName") ?? "").trim();
+    const workEmail = String(formData.get("workEmail") ?? "").trim().toLowerCase();
+    if (!firstName || !lastName || !workEmail) {
+      return fail("First name, last name, and work email are required.");
+    }
+
+    const created = await createEmployeeRecord({
+      actorId: actor.id,
+      data: {
+        firstName,
+        lastName,
+        workEmail,
+        phone: null,
+        employeeCode: "",
+        departmentId: null,
+        designationId: null,
+        managerId: null,
+        secondaryManagerId: null,
+        joiningDate: new Date().toISOString().slice(0, 10),
+        confirmationDate: null,
+        probationEndDate: null,
+        employmentType: "FULL_TIME",
+        employmentStatus: "ACTIVE",
+        workLocation: "OFFICE",
+        legalEntityId: null,
+        officeId: null,
+        businessUnitId: null,
+        costCenterId: null,
+        jobGradeId: null,
+        jobLevelId: null,
+      },
+    });
+
+    revalidatePeople(created.id);
+    if (!created.temporaryPassword) {
+      return fail("Unable to create member login.");
+    }
+    return ok({ temporaryPassword: created.temporaryPassword });
+  } catch (error) {
+    return fail(error instanceof Error ? error.message : "Unable to create member.");
   }
 }
 
@@ -82,16 +128,10 @@ export async function createEmployeeAction(
       data: parsed.data,
     });
 
-    const { safeDispatchWorkflowTrigger } = await import("@/services/automation/engine");
-    await safeDispatchWorkflowTrigger({
-      trigger: "employee.created",
-      entityType: "employee",
-      entityId: created.id,
-      payload: { employeeId: created.id, status: "ACTIVE" },
-      actorUserId: actor.id,
-    });
-
     revalidatePeople(created.id);
+    if (!created.temporaryPassword) {
+      return fail("Unable to create employee login.");
+    }
     return ok({ id: created.id, temporaryPassword: created.temporaryPassword });
   } catch (error) {
     return fail(error instanceof Error ? error.message : "Unable to create employee.");

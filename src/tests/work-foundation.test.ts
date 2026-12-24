@@ -8,7 +8,6 @@ import {
 } from "@/lib/project-access";
 import { canTransitionProjectStatus } from "@/lib/project-constants";
 import { isSelfIssueLink, wouldCreateBlockingCycle } from "@/lib/issue-links";
-import { projectHealth, ratioPercent } from "@/lib/project-metrics";
 import {
   isProjectContributorRole,
   isProjectLeadRole,
@@ -102,15 +101,5 @@ describe("issue links", () => {
         blockingEdges: [{ sourceIssueId: "a", targetIssueId: "b" }],
       }),
     ).toBe(false);
-  });
-});
-
-describe("project metrics", () => {
-  it("defines progress as completed issues over total issues", () => {
-    expect(ratioPercent(1, 4)).toBe(25);
-    expect(ratioPercent(0, 0)).toBe(0);
-    expect(
-      projectHealth({ overdueWork: 1, blockedWork: 0, status: "ACTIVE" }),
-    ).toBe("At risk");
   });
 });

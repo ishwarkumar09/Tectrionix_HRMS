@@ -12,6 +12,19 @@ const envSchema = z.object({
   SEED_ADMIN_NAME: z.string().min(1).optional(),
   SEED_DEMO_PASSWORD: z.string().min(12).optional(),
   CRON_SECRET: z.string().min(16).optional(),
+  SMTP_HOST: z.string().min(1).optional(),
+  SMTP_PORT: z
+    .string()
+    .regex(/^\d+$/)
+    .optional()
+    .transform((value) => (value ? Number(value) : undefined)),
+  SMTP_USER: z.string().min(1).optional(),
+  SMTP_PASS: z.string().min(1).optional(),
+  SMTP_FROM: z.string().min(1).optional(),
+  SMTP_SECURE: z
+    .enum(["true", "false"])
+    .optional()
+    .transform((value) => value === "true"),
   GOOGLE_CALENDAR_CLIENT_ID: z.string().min(1).optional(),
   GOOGLE_CALENDAR_CLIENT_SECRET: z.string().min(1).optional(),
   MICROSOFT_CALENDAR_CLIENT_ID: z.string().min(1).optional(),
@@ -35,6 +48,12 @@ function readEnv(): Env {
     SEED_ADMIN_NAME: process.env.SEED_ADMIN_NAME,
     SEED_DEMO_PASSWORD: process.env.SEED_DEMO_PASSWORD,
     CRON_SECRET: process.env.CRON_SECRET,
+    SMTP_HOST: process.env.SMTP_HOST || undefined,
+    SMTP_PORT: process.env.SMTP_PORT || undefined,
+    SMTP_USER: process.env.SMTP_USER || undefined,
+    SMTP_PASS: process.env.SMTP_PASS || undefined,
+    SMTP_FROM: process.env.SMTP_FROM || undefined,
+    SMTP_SECURE: process.env.SMTP_SECURE || undefined,
     GOOGLE_CALENDAR_CLIENT_ID: process.env.GOOGLE_CALENDAR_CLIENT_ID,
     GOOGLE_CALENDAR_CLIENT_SECRET: process.env.GOOGLE_CALENDAR_CLIENT_SECRET,
     MICROSOFT_CALENDAR_CLIENT_ID: process.env.MICROSOFT_CALENDAR_CLIENT_ID,
