@@ -212,6 +212,7 @@ export async function recordCommentCollaboration(input: {
         message: `${input.actorName} commented on ${input.issueKey}.`,
         entityType: "issue",
         entityId: input.issueId,
+        projectId: input.projectId,
         dedupeKey: notificationDedupeKey("issue.watched_comment", input.commentId, watcher.userId),
       })),
   );

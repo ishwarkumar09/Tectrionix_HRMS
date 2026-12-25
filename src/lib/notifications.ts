@@ -1,7 +1,9 @@
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { emailOutbox, notificationPreferences, notifications, user } from "@/db/schema";
-import { issueEmailBody, sendEmail } from "@/lib/email";
+import { sendEmail } from "@/lib/email";
+import { notificationEmail } from "@/lib/email-templates";
+import { env } from "@/lib/env";
 import { notificationHref } from "@/lib/notification-links";
 
 export {
@@ -44,6 +46,7 @@ async function preferenceFlags(userId: string, type: string) {
 async function deliverEmail(input: NotificationInput) {
   const [account] = await db
     .select({
+      name: user.name,
       email: user.email,
       status: user.status,
     })
@@ -60,20 +63,23 @@ async function deliverEmail(input: NotificationInput) {
     entityId: input.entityId ?? null,
     projectId: input.projectId,
   });
-  const body = issueEmailBody({ message: input.message, href });
-  const delivery = await sendEmail({
-    to: account.email,
-    subject: input.title,
-    text: body,
+  const content = notificationEmail({
+    type: input.type,
+    title: input.title,
+    message: input.message,
+    recipientName: account.name,
+    href,
+    baseUrl: env.NEXT_PUBLIC_APP_URL,
   });
+  const delivery = await sendEmail({ to: account.email, ...content });
 
   await db
     .insert(emailOutbox)
     .values({
       userId: input.userId,
       toEmail: account.email,
-      subject: input.title,
-      body,
+      subject: content.subject,
+      body: content.text,
       type: input.type,
       entityType: input.entityType ?? null,
       entityId: input.entityId ?? null,

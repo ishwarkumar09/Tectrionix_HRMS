@@ -19,6 +19,7 @@ export async function sendEmail(input: {
   to: string;
   subject: string;
   text: string;
+  html: string;
 }): Promise<{ status: EmailDeliveryStatus; error: string | null }> {
   if (!isSmtpConfigured()) {
     return { status: "LOGGED", error: null };
@@ -39,6 +40,7 @@ export async function sendEmail(input: {
       to: input.to,
       subject: input.subject,
       text: input.text,
+      html: input.html,
     });
     return { status: "SENT", error: null };
   } catch (error) {
@@ -48,12 +50,4 @@ export async function sendEmail(input: {
       error: error instanceof Error ? error.message : "Unable to send email.",
     };
   }
-}
-
-export function issueEmailBody(input: {
-  message: string;
-  href: string;
-}) {
-  const base = env.NEXT_PUBLIC_APP_URL.replace(/\/$/, "");
-  return `${input.message}\n\nOpen the issue: ${base}${input.href}\n`;
 }

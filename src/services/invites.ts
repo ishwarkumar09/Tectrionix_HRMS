@@ -4,6 +4,7 @@ import { employees, portalInvites, user } from "@/db/schema";
 import { getInviteByTokenHash, getPendingInviteByEmail } from "@/db/queries/invites";
 import { writeAuditLog } from "@/lib/audit";
 import { sendEmail } from "@/lib/email";
+import { inviteEmail } from "@/lib/email-templates";
 import { env } from "@/lib/env";
 import {
   createInviteToken,
@@ -38,8 +39,7 @@ async function deliverInvite(input: {
   const url = inviteUrl(env.NEXT_PUBLIC_APP_URL, input.token);
   const delivery = await sendEmail({
     to: input.email,
-    subject: "You are invited to Tectrionix Projects",
-    text: `Hi ${input.firstName},\n\nYou have been invited to the Tectrionix project portal. Open this link to set your password and join:\n\n${url}\n\nThis invite expires in 7 days.\n`,
+    ...inviteEmail({ firstName: input.firstName, url }),
   });
   return { url, delivery };
 }

@@ -53,7 +53,9 @@ npm run db:migrate
 npm run db:seed
 ```
 
-`npm run db:seed` is safe to re-run. It skips records that already exist.
+`npm run db:seed` is safe to re-run. It skips records that already exist, but resets the admin's name and password to the `SEED_ADMIN_*` values.
+
+For local development, `npm run db:seed:demo` adds demo employees, a `DEMO` project with sprints and issues, and sample attendance and leave. Run it after `db:seed`. It skips demo data that already exists and only runs when `BETTER_AUTH_URL` points to localhost. Set `SEED_DEMO_PASSWORD` to choose the demo users' password; otherwise a random one is printed once.
 
 To confirm the database is reachable:
 
@@ -71,6 +73,7 @@ psql -h localhost -p 5434 -U postgres -d tectrionix_hrms -c "\dt"
 - `npm run db:generate` — generate a Drizzle migration
 - `npm run db:migrate` — apply migrations
 - `npm run db:seed` — seed roles, permissions, organization settings, and the admin account
+- `npm run db:seed:demo` — add demo data for local development
 - `npm run build` — production build
 
 ## Email notifications

@@ -93,3 +93,5 @@ pg_restore --dbname=postgresql://USER@localhost:5432/tectrionix_hrms_restore tec
 ## Production seed rules
 
 `npm run db:seed` creates the admin account from environment variables. Do not reuse development passwords in production.
+
+Never run `npm run db:seed:demo` in production. It refuses to run when `NODE_ENV` is `production` or `BETTER_AUTH_URL` is not a localhost URL.
