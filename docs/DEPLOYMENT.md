@@ -27,12 +27,12 @@ Never put server secrets in `NEXT_PUBLIC_*` variables. Never commit `.env.local`
 ## First deploy
 
 1. Provision PostgreSQL 17 or newer.
-2. Set the required environment variables on the host, including `DATABASE_URL`.
+2. Set the required environment variables in `.env` on the host, including `DATABASE_URL`. Production reads only `.env`.
 3. Install dependencies with `npm ci`.
 4. Apply migrations with `npm run db:migrate`. This creates the database named in `DATABASE_URL` if it does not exist yet.
 5. Seed the admin account with `npm run db:seed`.
 6. Build with `npm run build`.
-7. Start with `npm run start`. Set `PORT` in `.env` to choose the listen port.
+7. Start with `npm run start`. Set `PORT` in `.env` to choose the listen port. Production does not read `.env.local`.
 
 Confirm these organization decisions before using attendance or leave data operationally: timezone, leave year, half-day policy, checkout with a running timer, and correction approvers. Defaults are listed in `PROJECT_SPEC.md` section 21.
 

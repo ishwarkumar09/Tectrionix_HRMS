@@ -1,8 +1,7 @@
-import { config } from "dotenv";
 import { defineConfig } from "drizzle-kit";
+import { loadAppEnv } from "./scripts/load-env";
 
-config({ path: ".env.local" });
-config({ path: ".env" });
+loadAppEnv();
 
 if (!process.env.DATABASE_URL) {
   throw new Error("DATABASE_URL is required to run Drizzle Kit");

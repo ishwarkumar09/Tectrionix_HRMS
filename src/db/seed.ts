@@ -1,9 +1,8 @@
-import { config } from "dotenv";
 import { eq, sql } from "drizzle-orm";
 import { hashPassword } from "better-auth/crypto";
+import { loadAppEnv } from "../../scripts/load-env";
 
-config({ path: ".env.local" });
-config({ path: ".env" });
+loadAppEnv();
 
 async function seed() {
   const { db } = await import("./index");

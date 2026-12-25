@@ -1,8 +1,7 @@
-import { config } from "dotenv";
 import postgres from "postgres";
+import { loadAppEnv } from "./load-env";
 
-config({ path: ".env.local" });
-config({ path: ".env" });
+loadAppEnv();
 
 function databaseNameFromUrl(databaseUrl: string) {
   const parsed = new URL(databaseUrl);

@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "node scripts/with-port.mjs dev",
-    "build": "next build",
+    "build": "node scripts/with-port.mjs build",
     "start": "node scripts/with-port.mjs start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",

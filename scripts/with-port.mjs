@@ -1,67 +1,43 @@
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { loadAppEnv } from "./load-env.mjs";
 
 const require = createRequire(import.meta.url);
-
-function loadEnvFile(filePath) {
-  if (!existsSync(filePath)) {
-    return;
-  }
-
-  for (const rawLine of readFileSync(filePath, "utf8").split(/\r?\n/)) {
-    const line = rawLine.trim();
-    if (!line || line.startsWith("#")) {
-      continue;
-    }
-
-    const separator = line.indexOf("=");
-    if (separator === -1) {
-      continue;
-    }
-
-    const key = line.slice(0, separator).trim();
-    let value = line.slice(separator + 1).trim();
-    if (
-      (value.startsWith('"') && value.endsWith('"')) ||
-      (value.startsWith("'") && value.endsWith("'"))
-    ) {
-      value = value.slice(1, -1);
-    }
-
-    if (process.env[key] === undefined) {
-      process.env[key] = value;
-    }
-  }
-}
-
-loadEnvFile(".env.local");
-loadEnvFile(".env");
-
 const mode = process.argv[2];
-if (mode !== "dev" && mode !== "start") {
-  console.error("Usage: node scripts/with-port.mjs <dev|start>");
+
+if (mode !== "dev" && mode !== "start" && mode !== "build") {
+  console.error("Usage: node scripts/with-port.mjs <dev|start|build>");
   process.exit(1);
 }
 
-const extraArgs = process.argv.slice(3);
-const hasPortFlag = extraArgs.some(
-  (arg, index) =>
-    arg === "-p" ||
-    arg === "--port" ||
-    arg.startsWith("--port=") ||
-    extraArgs[index - 1] === "-p" ||
-    extraArgs[index - 1] === "--port",
-);
-
-const port = process.env.PORT || "3000";
-const args = [require.resolve("next/dist/bin/next"), mode];
-if (!hasPortFlag) {
-  args.push("-p", port);
+const production = mode === "start" || mode === "build";
+if (production && !process.env.NODE_ENV) {
+  process.env.NODE_ENV = "production";
 }
-args.push(...extraArgs);
 
-console.log(`Starting Next.js on port ${hasPortFlag ? "from CLI" : port}`);
+loadAppEnv({ production });
+
+const extraArgs = process.argv.slice(3);
+const nextBin = require.resolve("next/dist/bin/next");
+const args = [nextBin, mode];
+
+if (mode !== "build") {
+  const hasPortFlag = extraArgs.some(
+    (arg, index) =>
+      arg === "-p" ||
+      arg === "--port" ||
+      arg.startsWith("--port=") ||
+      extraArgs[index - 1] === "-p" ||
+      extraArgs[index - 1] === "--port",
+  );
+  const port = process.env.PORT || "3000";
+  if (!hasPortFlag) {
+    args.push("-p", port);
+  }
+  console.log(`Starting Next.js on port ${hasPortFlag ? "from CLI" : port}`);
+}
+
+args.push(...extraArgs);
 
 const child = spawn(process.execPath, args, {
   stdio: "inherit",

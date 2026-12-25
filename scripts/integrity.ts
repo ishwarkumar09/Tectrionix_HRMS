@@ -1,7 +1,6 @@
-import { config } from "dotenv";
+import { loadAppEnv } from "./load-env";
 
-config({ path: ".env.local" });
-config({ path: ".env" });
+loadAppEnv();
 
 async function main() {
   const { pingDatabase, runIntegrityChecks } = await import("../src/db/queries/readiness");
