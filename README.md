@@ -76,6 +76,10 @@ psql -h localhost -p 5434 -U postgres -d tectrionix_hrms -c "\dt"
 - `npm run db:seed:demo` — add demo data for local development
 - `npm run build` — production build
 
+## Logs
+
+All app output, including warnings and errors, is saved to `logs/app.log` locally and on the server. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#logs) for details.
+
 ## Email notifications
 
 Ticket updates and stage changes email the assignee, reporter, and watchers. Open **Notifications** to turn email on or off and to see the outbox.

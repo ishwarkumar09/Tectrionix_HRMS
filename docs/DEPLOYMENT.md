@@ -44,6 +44,19 @@ Application responses send `X-Content-Type-Options`, `X-Frame-Options`, `Referre
 
 Unauthenticated `/api/*` calls return JSON 401. Browser pages still redirect to `/login`.
 
+## Logs
+
+`npm run dev`, `npm run build`, and `npm run start` copy everything they print to `logs/app.log`, with a timestamp and an `INFO`, `WARN`, or `ERROR` level. Set `LOG_FILE` to use another path.
+
+```bash
+tail -f logs/app.log
+grep -E " (WARN|ERROR) " logs/app.log
+```
+
+The file rotates at 10 MB and keeps five older files (`app.log.1` to `app.log.5`). Emails, passwords, tokens, invite links, and database parameters are redacted. Run one app process per log file, and start the app through the npm scripts: calling `next start` directly skips the file.
+
+Next.js does not log successful requests in production. Use the reverse proxy's access log for those.
+
 ## Reminder job
 
 Due-date and leave-approval reminders run when authenticated pages load. For a scheduled sweep, call:

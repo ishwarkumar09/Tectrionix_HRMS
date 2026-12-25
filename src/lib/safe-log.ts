@@ -16,6 +16,10 @@ export function safeErrorMessage(error: unknown) {
   return "Unexpected error";
 }
 
+export function logServerWarning(scope: string, message: string) {
+  console.warn(`[warn] [${scope}] ${sanitizeLogText(message)}`);
+}
+
 export function logServerError(scope: string, error: unknown) {
   console.error(`[${scope}] ${safeErrorMessage(error)}`);
 }
