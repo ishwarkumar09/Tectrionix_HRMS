@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "tsx scripts/ensure-database.ts && drizzle-kit migrate",
+    "db:migrate": "tsx scripts/ensure-database.ts && tsx scripts/migrate.ts",
     "db:seed": "tsx scripts/ensure-database.ts && tsx src/db/seed.ts",
     "db:backup": "bash scripts/backup.sh",
     "db:restore": "bash scripts/restore.sh",

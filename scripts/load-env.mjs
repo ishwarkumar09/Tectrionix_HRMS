@@ -1,4 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 export function loadEnvFile(filePath) {
   if (!existsSync(filePath)) {
@@ -33,10 +37,10 @@ export function loadEnvFile(filePath) {
 
 export function loadAppEnv({ production = false } = {}) {
   if (production || process.env.NODE_ENV === "production") {
-    loadEnvFile(".env");
+    loadEnvFile(path.join(projectRoot, ".env"));
     return;
   }
 
-  loadEnvFile(".env.local");
-  loadEnvFile(".env");
+  loadEnvFile(path.join(projectRoot, ".env.local"));
+  loadEnvFile(path.join(projectRoot, ".env"));
 }
