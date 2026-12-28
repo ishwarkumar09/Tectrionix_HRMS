@@ -77,7 +77,7 @@ export async function listTeamMembers(teamId: string) {
     .orderBy(asc(employees.firstName), asc(employees.lastName));
 }
 
-export async function listMemberDirectory() {
+export async function listMemberDirectory(options?: { includeInactive?: boolean }) {
   const manager = alias(employees, "manager");
   const people = await db
     .select({
@@ -88,12 +88,17 @@ export async function listMemberDirectory() {
       employeeCode: employees.employeeCode,
       workEmail: employees.workEmail,
       managerId: employees.managerId,
+      employmentStatus: employees.employmentStatus,
       managerFirstName: manager.firstName,
       managerLastName: manager.lastName,
     })
     .from(employees)
     .leftJoin(manager, eq(employees.managerId, manager.id))
-    .where(inArray(employees.employmentStatus, ["ACTIVE", "ON_LEAVE"]))
+    .where(
+      options?.includeInactive
+        ? undefined
+        : inArray(employees.employmentStatus, ["ACTIVE", "ON_LEAVE"]),
+    )
     .orderBy(asc(employees.firstName), asc(employees.lastName));
 
   const memberships = await db

@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { acceptInviteAction } from "@/actions/invites/invites";
 import { Button } from "@/components/ui/button";
 import { Field, FormError, Input } from "@/components/ui/field";
+import { PasswordInput } from "@/components/ui/password-input";
+import { MIN_PASSWORD_LENGTH } from "@/lib/password-policy";
 
 export function InviteAcceptForm({
   token,
@@ -36,23 +38,26 @@ export function InviteAcceptForm({
       <Field label="Work email" htmlFor="invite-email">
         <Input id="invite-email" value={email} readOnly />
       </Field>
-      <Field label="Password" htmlFor="invite-password" required hint="At least 12 characters.">
-        <Input
+      <Field
+        label="Password"
+        htmlFor="invite-password"
+        required
+        hint={`At least ${MIN_PASSWORD_LENGTH} characters.`}
+      >
+        <PasswordInput
           id="invite-password"
           name="password"
-          type="password"
           autoComplete="new-password"
-          minLength={12}
+          minLength={MIN_PASSWORD_LENGTH}
           required
         />
       </Field>
       <Field label="Confirm password" htmlFor="invite-confirm" required>
-        <Input
+        <PasswordInput
           id="invite-confirm"
           name="confirmPassword"
-          type="password"
           autoComplete="new-password"
-          minLength={12}
+          minLength={MIN_PASSWORD_LENGTH}
           required
         />
       </Field>

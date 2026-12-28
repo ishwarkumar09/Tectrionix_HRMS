@@ -48,14 +48,21 @@ export function UserMenu({
         <span className="hidden max-w-28 truncate sm:inline">{userName}</span>
       </button>
       {open ? (
-        <div className="menu-panel absolute right-0 z-20 mt-2 w-48 rounded-xl border border-border bg-card p-1 shadow-lg">
+        <div className="menu-panel absolute right-0 z-20 mt-2 w-56 rounded-xl border border-border bg-card p-1 shadow-lg">
+          <Link
+            href="/account"
+            className="block rounded-lg px-3 py-2 text-sm hover:bg-hover"
+            onClick={() => setOpen(false)}
+          >
+            Settings
+          </Link>
           {canManageSettings ? (
             <Link
               href="/settings"
               className="block rounded-lg px-3 py-2 text-sm hover:bg-hover"
               onClick={() => setOpen(false)}
             >
-              Settings
+              Organization settings
             </Link>
           ) : null}
           <div className="px-2 py-1">
